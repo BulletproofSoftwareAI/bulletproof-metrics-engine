@@ -9,7 +9,7 @@ Python or as a container.
 - **Python 3.12** (the CI matrix and the Docker base image both use 3.12).
 - No database server — persistence is a local SQLite file.
 - Optional: a running
-  [bulletproof-event-router](https://github.com/bulletproofsoftware-ai/bulletproof-event-router)
+  [bulletproof-event-router](https://github.com/BulletproofSoftwareAI/bulletproof-event-router)
   **1.1.0 or later** and its token. The engine reads the router's routing log over
   the router's HTTP API (`GET /events?after_id=`); it never opens the router's
   database. Without a router, set `EVENT_ROUTER_URL=` (empty) to turn pull ingest
@@ -34,7 +34,7 @@ See [SBOM.md](SBOM.md) for the full software bill of materials.
 ## Option A — local (Python)
 
 ```bash
-git clone https://github.com/bulletproofsoftware-ai/bulletproof-metrics-engine.git
+git clone https://github.com/BulletproofSoftwareAI/bulletproof-metrics-engine.git
 cd bulletproof-metrics-engine
 
 python3.12 -m venv .venv

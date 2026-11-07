@@ -13,7 +13,7 @@ service that turns a stream of agent/task lifecycle events into two things:
    implemented yet; see below.)
 
 It is designed to sit next to
-[bulletproof-event-router](https://github.com/bulletproofsoftware-ai/bulletproof-event-router),
+[bulletproof-event-router](https://github.com/BulletproofSoftwareAI/bulletproof-event-router),
 read that router's routing log through the router's authenticated HTTP API, and
 expose JSON APIs plus an HTML
 dashboard. Every integration point is environment-configurable, so it can also be

@@ -10,7 +10,7 @@ releases do not receive backported fixes.
 **Please do not open a public GitHub issue for security vulnerabilities.**
 
 Report vulnerabilities privately via
-[GitHub Security Advisories](https://github.com/bulletproofsoftware-ai/bulletproof-metrics-engine/security/advisories/new)
+[GitHub Security Advisories](https://github.com/BulletproofSoftwareAI/bulletproof-metrics-engine/security/advisories/new)
 ("Report a vulnerability" on the repository's Security tab).
 
 Include where possible:

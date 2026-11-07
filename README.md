@@ -5,7 +5,7 @@
 ![bulletproof-metrics-engine — overview](docs/media/infographic.png)
 
 `bulletproof-metrics-engine` ingests events from
-[bulletproof-event-router](https://github.com/bulletproofsoftware-ai/bulletproof-event-router),
+[bulletproof-event-router](https://github.com/BulletproofSoftwareAI/bulletproof-event-router),
 rolls them up into outcome metrics, and produces demand forecasts for predictive
 scaling. It's a small FastAPI service with a dashboard.
 
@@ -66,7 +66,7 @@ If the URL is wrong the service still starts; the log shows
 `[ingest] event-router unreachable` and it retries with backoff.
 
 It's designed to run alongside
-[event-router](https://github.com/bulletproofsoftware-ai/bulletproof-event-router)
+[event-router](https://github.com/BulletproofSoftwareAI/bulletproof-event-router)
 **1.1.0 or later**, which is the only process that opens its own database; this
 service reads the router's API with the router's token. No router? Set
 `EVENT_ROUTER_URL=` (empty) to turn pull ingest off and push events to
