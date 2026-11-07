@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Metrics Engine</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
+    <style>
+        :root {
+            --bg: #0f1117; --surface: #1a1d27; --surface-2: #232634; --border: #2a2e3d;
+            --text: #e5e7eb; --muted: #9ca3af; --accent: #60a5fa;
+            --ok: #4ade80; --warn: #fbbf24; --err: #f87171;
+        }
+        * { box-sizing: border-box; }
+        body { background: var(--bg); color: var(--text); font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 24px; }
+        h1 { color: var(--accent); margin: 0 0 4px; font-size: 20px; }
+        .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+        .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .card .value { font-size: 28px; font-weight: 600; margin-top: 4px; }
+        .card .sub-value { color: var(--muted); font-size: 12px; margin-top: 4px; }
+        .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+        .section-title { color: var(--accent); font-size: 14px; text-transform: uppercase; margin: 24px 0 12px; }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        @media (max-width: 800px) { .row { grid-template-columns: 1fr; } }
+        canvas { max-height: 220px; }
+        table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 8px; overflow: hidden; }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
+        th { background: var(--surface-2); color: var(--muted); font-weight: 500; text-transform: uppercase; font-size: 11px; }
+        tr:last-child td { border-bottom: none; }
+    </style>
+</head>
+<body>
+    <h1>Metrics Engine</h1>
+    <div class="sub">Outcome Measurement · Predictive Scaling · <span id="last-updated">Last updated: —</span></div>
+
+    <div class="section-title">Outcome Metrics (7-day window)</div>
+    <div class="grid">
+        <div class="card"><div class="label">Completion rate</div><div class="value ok" id="m-completion">—</div><div class="sub-value" id="m-completion-sub">—</div></div>
+        <div class="card"><div class="label">First-pass rate</div><div class="value" id="m-firstpass">—</div><div class="sub-value" id="m-firstpass-sub">—</div></div>
+        <div class="card"><div class="label">Median TTR (sec)</div><div class="value" id="m-ttr">—</div><div class="sub-value" id="m-ttr-sub">—</div></div>
+        <div class="card"><div class="label">Recovery rate</div><div class="value" id="m-recovery">—</div><div class="sub-value" id="m-recovery-sub">—</div></div>
+        <div class="card"><div class="label">Rework freq</div><div class="value" id="m-rework">—</div><div class="sub-value">retries / completion</div></div>
+        <div class="card"><div class="label">Context efficiency</div><div class="value" id="m-ctxeff">—</div><div class="sub-value">output / total tokens</div></div>
+        <div class="card"><div class="label">Cost / outcome</div><div class="value" id="m-cost">—</div><div class="sub-value" id="m-cost-sub">—</div></div>
+        <div class="card"><div class="label">MAPE (forecast accuracy)</div><div class="value" id="m-mape">—</div><div class="sub-value" id="m-mape-sub">—</div></div>
+    </div>
+
+    <div class="row">
+        <div>
+            <div class="section-title">Hourly demand (last 30 days)</div>
+            <div class="card"><canvas id="chart-hourly"></canvas></div>
+        </div>
+        <div>
+            <div class="section-title">Weekly demand (last 30 days)</div>
+            <div class="card"><canvas id="chart-weekly"></canvas></div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div>
+            <div class="section-title">Cost forecast (USD, p25–p95)</div>
+            <div class="card"><canvas id="chart-cost"></canvas></div>
+        </div>
+        <div>
+            <div class="section-title">Quality trend (Gemini PASS rate, daily)</div>
+            <div class="card"><canvas id="chart-quality"></canvas></div>
+        </div>
+    </div>
+
+    <div class="section-title">Cache pre-warm targets (top 20 agents)</div>
+    <table>
+        <thead><tr><th>Agent</th><th>Calls (7d)</th></tr></thead>
+        <tbody id="prewarm-tbody"><tr><td colspan="2">Loading…</td></tr></tbody>
+    </table>
+
+    <div class="section-title">Recent cost events — correlation_id</div>
+    <table>
+        <thead><tr><th>Timestamp</th><th>Correlation ID</th><th>Agent</th><th>Session</th><th>Cost</th><th>Tokens (in/out)</th></tr></thead>
+        <tbody id="cost-events-tbody"><tr><td colspan="6">Loading…</td></tr></tbody>
+    </table>
+
+<script>
+const $ = id => document.getElementById(id);
+let chartHourly, chartWeekly, chartCost, chartQuality;
+function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+function row(cells) {
+    const tr = document.createElement('tr');
+    cells.forEach(c => { const td = document.createElement('td'); td.textContent = String(c == null ? '' : c); tr.appendChild(td); });
+    return tr;
+}
+function colspanRow(text, cols) {
+    const tr = document.createElement('tr'); const td = document.createElement('td');
+    td.colSpan = cols; td.textContent = text; tr.appendChild(td); return tr;
+}
+
+async function refresh() {
+    try {
+        const d = await fetch('/api/dashboard').then(r => r.json());
+        const o = d.outcomes_7d, p = d.predictions;
+
+        $('m-completion').textContent = ((o.completion_rate.value || 0) * 100).toFixed(1) + '%';
+        $('m-completion-sub').textContent = `${o.completion_rate.completed}/${o.completion_rate.total} completed`;
+        $('m-firstpass').textContent = ((o.first_pass_rate.value || 0) * 100).toFixed(1) + '%';
+        $('m-firstpass-sub').textContent = `${o.first_pass_rate.first_pass}/${o.first_pass_rate.completed}`;
+        $('m-ttr').textContent = o.ttr.median_sec != null ? o.ttr.median_sec : '—';
+        $('m-ttr-sub').textContent = o.ttr.p95_sec != null ? `p95: ${o.ttr.p95_sec}s · n=${o.ttr.samples}` : '';
+        $('m-recovery').textContent = ((o.recovery_rate.value || 0) * 100).toFixed(1) + '%';
+        $('m-recovery-sub').textContent = `${o.recovery_rate.recovered}/${o.recovery_rate.failed_initially}`;
+        $('m-rework').textContent = o.rework_frequency.mean.toFixed(2);
+        $('m-ctxeff').textContent = ((o.context_efficiency.value || 0) * 100).toFixed(1) + '%';
+        $('m-cost').textContent = '$' + o.cost_per_outcome.usd_per_outcome.toFixed(4);
+        $('m-cost-sub').textContent = `${o.cost_per_outcome.successful_outcomes} outcomes`;
+        const mape = p.mape_quality.mape_pct;
+        $('m-mape').textContent = mape != null ? mape + '%' : '—';
+        $('m-mape').className = 'value ' + (mape == null ? '' : mape > 40 ? 'err' : mape > 20 ? 'warn' : 'ok');
+        $('m-mape-sub').textContent = p.mape_quality.degraded ? 'DEGRADED — predictions unreliable' : `${p.mape_quality.samples} samples`;
+
+        // Hourly demand chart
+        const hourLabels = p.hourly_demand.series.map(x => x.hour + 'h');
+        const hourValues = p.hourly_demand.series.map(x => x.avg_per_day);
+        if (!chartHourly) chartHourly = new Chart($('chart-hourly'), {
+            type: 'bar', data: { labels: hourLabels, datasets: [{ label: 'avg', data: hourValues, backgroundColor: '#60a5fa' }] },
+            options: { plugins: { legend: { display: false } }, scales: { y: { ticks: { color: '#9ca3af' } }, x: { ticks: { color: '#9ca3af' } } } }
+        });
+        else { chartHourly.data.labels = hourLabels; chartHourly.data.datasets[0].data = hourValues; chartHourly.update(); }
+
+        const dowLabels = p.weekly_demand.series.map(x => x.name);
+        const dowValues = p.weekly_demand.series.map(x => x.avg_per_day);
+        if (!chartWeekly) chartWeekly = new Chart($('chart-weekly'), {
+            type: 'bar', data: { labels: dowLabels, datasets: [{ label: 'avg', data: dowValues, backgroundColor: '#4ade80' }] },
+            options: { plugins: { legend: { display: false } }, scales: { y: { ticks: { color: '#9ca3af' } }, x: { ticks: { color: '#9ca3af' } } } }
+        });
+        else { chartWeekly.data.labels = dowLabels; chartWeekly.data.datasets[0].data = dowValues; chartWeekly.update(); }
+
+        // Cost forecast: 24h / 7d / 30d (p25, p50, p75, p95)
+        const horizons = ['24h', '7d', '30d'];
+        const costData = horizons.map(h => p['cost_forecast_' + h]);
+        if (!chartCost) chartCost = new Chart($('chart-cost'), {
+            type: 'bar',
+            data: {
+                labels: horizons,
+                datasets: [
+                    { label: 'p25', data: costData.map(x => x.p25_usd), backgroundColor: '#1e3a8a' },
+                    { label: 'p50', data: costData.map(x => x.p50_usd), backgroundColor: '#3b82f6' },
+                    { label: 'p75', data: costData.map(x => x.p75_usd), backgroundColor: '#fbbf24' },
+                    { label: 'p95', data: costData.map(x => x.p95_usd), backgroundColor: '#f87171' },
+                ],
+            },
+            options: { plugins: { legend: { labels: { color: '#e5e7eb' } } }, scales: { y: { ticks: { color: '#9ca3af' } }, x: { ticks: { color: '#9ca3af' } } } }
+        });
+        else { costData.forEach((c, i) => { chartCost.data.datasets[i].data = horizons.map((h, j) => costData[j]['p' + chartCost.data.datasets[i].label.slice(1) + '_usd']); }); chartCost.update(); }
+
+        // Quality trend chart
+        const qSeries = o.quality_trend.series || [];
+        if (!chartQuality) chartQuality = new Chart($('chart-quality'), {
+            type: 'line',
+            data: { labels: qSeries.map(s => s.date), datasets: [{ label: 'quality', data: qSeries.map(s => s.value), borderColor: '#4ade80', backgroundColor: 'rgba(74,222,128,0.1)', tension: 0.3, fill: true }] },
+            options: { plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 1, ticks: { color: '#9ca3af' } }, x: { ticks: { color: '#9ca3af' } } } }
+        });
+        else { chartQuality.data.labels = qSeries.map(s => s.date); chartQuality.data.datasets[0].data = qSeries.map(s => s.value); chartQuality.update(); }
+
+        const targets = p.cache_prewarm_targets.targets || [];
+        const tb = $('prewarm-tbody'); clear(tb);
+        if (!targets.length) tb.appendChild(colspanRow('No agents have enough activity yet', 2));
+        else targets.forEach(t => tb.appendChild(row([t.agent_id, t.calls_7d])));
+
+        const ce = await fetch('/api/cost-events?limit=25').then(r => r.json());
+        const cet = $('cost-events-tbody'); clear(cet);
+        if (!ce.events.length) cet.appendChild(colspanRow('No cost events ingested yet', 6));
+        else ce.events.forEach(e => {
+            const tr = document.createElement('tr');
+            const tdTs = document.createElement('td');
+            tdTs.textContent = (e.timestamp || '').replace('T', ' ').slice(0, 19);
+            const tdCid = document.createElement('td');
+            const cid = document.createElement('code');
+            cid.textContent = e.correlation_id || '—';
+            cid.title = 'Click to copy — cross-reference against Event Router and Agent Economics';
+            cid.style.cursor = e.correlation_id ? 'pointer' : 'default';
+            if (e.correlation_id) cid.onclick = () => navigator.clipboard.writeText(e.correlation_id);
+            tdCid.appendChild(cid);
+            const tdAgent = document.createElement('td');
+            tdAgent.textContent = e.agent_id || '—';
+            const tdSession = document.createElement('td');
+            tdSession.textContent = e.session_id || '—';
+            const tdCost = document.createElement('td');
+            tdCost.textContent = e.cost_cents != null ? '$' + (e.cost_cents / 100).toFixed(4) : '—';
+            const tdTokens = document.createElement('td');
+            tdTokens.textContent = (e.input_tokens != null || e.output_tokens != null)
+                ? `${e.input_tokens ?? 0} / ${e.output_tokens ?? 0}`
+                : '—';
+            tr.append(tdTs, tdCid, tdAgent, tdSession, tdCost, tdTokens);
+            cet.appendChild(tr);
+        });
+
+        $('last-updated').textContent = 'Last updated: ' + new Date().toLocaleString();
+        return d;
+    } catch (e) { console.error(e); return null; }
+}
+// Poll at the interval /api/dashboard advertises (DASHBOARD_REFRESH_SEC, default 30 s).
+async function startPolling() {
+    const d = await refresh();
+    const advertised = d && d.refresh_interval_sec;
+    const seconds = Number.isFinite(advertised) && advertised > 0 ? advertised : 30;
+    setInterval(refresh, seconds * 1000);
+}
+startPolling();
+</script>
+</body>
+</html>
