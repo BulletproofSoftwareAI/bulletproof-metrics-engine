@@ -3,6 +3,17 @@
 Every endpoint below is served by the FastAPI app in [`app/main.py`](../app/main.py).
 The default port is **8086**. Examples assume the service is running locally.
 
+Every `/api/` call below needs the shared token (see
+[ADMINISTRATOR.md](ADMINISTRATOR.md)); only `/health` does not. Add this header
+to each `curl` example:
+
+```bash
+-H "Authorization: Bearer $METRICS_API_TOKEN"
+```
+
+Without it the answer is 401 (or 503 when the server has no token set). The
+dashboard is opened as `http://localhost:8086/#token=<token>`.
+
 ## Getting events in
 
 The engine only computes metrics over events it has ingested. There are two paths.

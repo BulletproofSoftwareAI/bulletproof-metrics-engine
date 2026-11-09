@@ -16,6 +16,15 @@ from app import db
 from app.config import Config
 
 STUB_TOKEN = "EXAMPLE-router-token"
+API_TOKEN = "EXAMPLE-metrics-api-token"
+API_HEADERS = {"Authorization": f"Bearer {API_TOKEN}"}
+
+
+@pytest.fixture(autouse=True)
+def _api_token(monkeypatch):
+    """Every test runs with the API token configured; in-process clients send
+    ``API_HEADERS``. Tests of the token gate itself override the environment."""
+    monkeypatch.setenv("METRICS_API_TOKEN", API_TOKEN)
 
 
 @pytest.fixture(autouse=True)

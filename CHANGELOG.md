@@ -4,6 +4,28 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 [Semantic Versioning](https://semver.org/). The single version source is
 `app/__init__.py` (`__version__`); FastAPI metadata and `GET /health` read it.
 
+## Unreleased — 2026-11-10 security review fixes
+
+### Security
+- **The HTTP API now requires a shared token (breaking).** Every route except
+  `GET /health`, the dashboard page, `/static/` and the HMAC-signed backfill
+  needs `Authorization: Bearer <METRICS_API_TOKEN>`; without a configured token
+  those routes answer 503. Before, every read and write route was open to any
+  host that could reach the port. The dashboard takes the token from the URL
+  fragment (`/#token=<token>`). Producers that POST to `/api/events/ingest`
+  must send the header.
+- **Run commands publish on loopback** (`127.0.0.1:8086`) instead of all interfaces.
+- **Request bounds on the push route.** Bodies above `API_MAX_BODY_BYTES`
+  (default 65536) are refused (413), text fields are capped at 256 characters.
+
+### Fixed
+- **A non-ISO `timestamp` no longer breaks the dashboard and prediction APIs.**
+  One pushed event with a junk timestamp made `/api/predictions`,
+  `/api/predictions/demand/*`, `/api/dashboard` and the weekly digest answer 500
+  until the database was edited by hand. Push now refuses it (422) and stores
+  valid values as UTC ISO-8601; pull skips and counts such a router row; and the
+  demand curves ignore any such row already stored.
+
 ## 1.2.4 — 2026-11-04 release-audit fix round 4
 
 ### Fixed

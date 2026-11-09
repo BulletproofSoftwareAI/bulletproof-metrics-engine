@@ -45,6 +45,8 @@ def hourly_demand_curve(days: int | None = None) -> dict[str, Any]:
         ).fetchall()
     series = [{"hour": h, "avg_per_day": 0.0} for h in range(24)]
     for r in rows:
+        if r["hour"] is None:  # timestamp SQLite cannot parse; never a real bucket
+            continue
         days_seen = max(1, r["distinct_days"])
         series[r["hour"]] = {"hour": r["hour"], "avg_per_day": round(r["dispatches"] / days_seen, 2)}
     return {"metric": "hourly_demand_curve", "days_analyzed": days, "series": series}
@@ -69,6 +71,8 @@ def weekly_demand_curve(days: int | None = None) -> dict[str, Any]:
     days_of_week = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     series = [{"dow": i, "name": days_of_week[i], "avg_per_day": 0.0} for i in range(7)]
     for r in rows:
+        if r["dow"] is None:  # timestamp SQLite cannot parse; never a real bucket
+            continue
         ds = max(1, r["distinct_days"])
         series[r["dow"]] = {"dow": r["dow"], "name": days_of_week[r["dow"]], "avg_per_day": round(r["dispatches"] / ds, 2)}
     return {"metric": "weekly_demand_curve", "days_analyzed": days, "series": series}

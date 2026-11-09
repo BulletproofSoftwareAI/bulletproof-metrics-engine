@@ -29,7 +29,7 @@ from app import ingest
 from app import main as app_main
 from app.config import Config
 
-from conftest import STUB_TOKEN
+from conftest import API_HEADERS, STUB_TOKEN
 
 
 def _task_event_ids(metrics_db) -> set[str]:
@@ -279,7 +279,7 @@ def test_hi05_service_stays_up_and_loop_backs_off(metrics_env, monkeypatch):
         return 0.05
 
     monkeypatch.setattr(ingest, "next_sync_delay", recording_delay)
-    with TestClient(app_main.app) as client:
+    with TestClient(app_main.app, headers=API_HEADERS) as client:
         assert third.wait(timeout=15), f"ingest loop stopped retrying (failure counts seen: {seen})"
         assert client.get("/health").status_code == 200
         resp = client.post("/api/sync")

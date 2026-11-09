@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import API_HEADERS
 from app import ingest, retention
 from app.collectors import prediction
 from app.config import Config
@@ -94,7 +95,7 @@ def client(metrics_env, monkeypatch):
     monkeypatch.delenv("METRICS_BACKFILL_HMAC_SECRET", raising=False)
     from app.main import app
 
-    with TestClient(app) as c:
+    with TestClient(app, headers=API_HEADERS) as c:
         yield c
 
 

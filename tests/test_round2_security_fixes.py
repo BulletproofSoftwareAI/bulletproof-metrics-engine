@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import pytest
 
+from conftest import API_HEADERS
 from app.config import Config
 
 
@@ -73,7 +74,7 @@ def test_non_metric_module_attributes_are_not_callable_via_api(tmp_path, monkeyp
     monkeypatch.setattr(Config, "SQLITE_PATH", tmp_path / "metrics.sqlite")
     from app.main import app
 
-    with TestClient(app) as client:
+    with TestClient(app, headers=API_HEADERS) as client:
         resp = client.get(f"/api/outcomes/{attr}")
         assert resp.status_code == 404, resp.text
         assert "unknown metric" in resp.json()["detail"]
@@ -86,7 +87,7 @@ def test_allowlisted_metric_still_works(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "SQLITE_PATH", tmp_path / "metrics.sqlite")
     from app.main import app
 
-    with TestClient(app) as client:
+    with TestClient(app, headers=API_HEADERS) as client:
         resp = client.get("/api/outcomes/completion_rate")
         assert resp.status_code == 200, resp.text
         assert isinstance(resp.json(), dict)

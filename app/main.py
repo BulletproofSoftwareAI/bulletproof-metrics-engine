@@ -17,9 +17,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from . import __version__, backfill, db, ingest, reports, retention
+from . import __version__, api_auth, backfill, db, ingest, reports, retention
 from .collectors import outcome, prediction
 from .config import Config, ensure_dirs
 from .hmac_auth import verify_signed_request
@@ -37,13 +37,15 @@ class TaskEventIn(BaseModel):
     # Numbers are bounded like the backfill model (app/backfill.py): a negative or
     # non-finite value would be summed into every outcome metric and forecast, and
     # counts are capped at 2**31-1 so token sums stay far inside SQLite's int64.
-    event_id: str
-    correlation_id: str | None = None
-    session_id: str | None = None
-    agent_id: str | None = None
-    tier: str | None = None
-    event_type: str
-    timestamp: str | None = None
+    # Text is bounded like the pull path (ingest.MAX_TEXT_LEN); the payload is
+    # bounded by the request-body cap (Config.API_MAX_BODY_BYTES).
+    event_id: str = Field(min_length=1, max_length=ingest.MAX_TEXT_LEN)
+    correlation_id: str | None = Field(default=None, max_length=ingest.MAX_TEXT_LEN)
+    session_id: str | None = Field(default=None, max_length=ingest.MAX_TEXT_LEN)
+    agent_id: str | None = Field(default=None, max_length=ingest.MAX_TEXT_LEN)
+    tier: str | None = Field(default=None, max_length=ingest.MAX_TEXT_LEN)
+    event_type: str = Field(min_length=1, max_length=ingest.MAX_TEXT_LEN)
+    timestamp: str | None = Field(default=None, max_length=ingest.MAX_TIMESTAMP_LEN)
     duration_ms: int | None = Field(default=None, ge=0, le=ingest.MAX_COUNT)
     cost_cents: float | None = Field(default=None, ge=0, le=ingest.MAX_COST_CENTS, allow_inf_nan=False)
     input_tokens: int | None = Field(default=None, ge=0, le=ingest.MAX_COUNT)
@@ -51,6 +53,18 @@ class TaskEventIn(BaseModel):
     rework_count: int = Field(default=0, ge=0, le=ingest.MAX_COUNT)
     quality_score: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
     payload: dict[str, Any] | None = None
+
+    @field_validator("timestamp")
+    @classmethod
+    def _iso_timestamp(cls, value: str | None) -> str | None:
+        # Stored as UTC ISO-8601, the same form as the server-side default. Anything
+        # else would break the time-bucketed queries and never be purged.
+        if value is None:
+            return None
+        parsed = ingest.parse_timestamp(value)
+        if parsed is None:
+            raise ValueError("timestamp must be an ISO-8601 date-time")
+        return parsed.isoformat()
 
 
 # --- Background tasks ---
@@ -157,6 +171,44 @@ STATIC_DIR.mkdir(parents=True, exist_ok=True)
 TEMPLATES_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+
+# --- API token and request-size gate ---
+
+@app.middleware("http")
+async def _api_gate(request: Request, call_next):
+    """Bearer token on every route except api_auth.is_open_path; body cap on POSTs.
+
+    Fails closed: with METRICS_API_TOKEN unset the protected routes answer 503.
+    The checks run before the body is read or any handler is called.
+    """
+    if api_auth.is_open_path(request.url.path):
+        return await call_next(request)
+    token = api_auth.configured_token()
+    if not token:
+        return JSONResponse(
+            {"detail": f"API disabled: {api_auth.TOKEN_ENV} not set"}, status_code=503
+        )
+    if not api_auth.verify_bearer(request.headers.get("authorization"), token):
+        return JSONResponse(
+            {"detail": "missing or invalid bearer token"},
+            status_code=401,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if request.method in ("POST", "PUT", "PATCH"):
+        content_length = request.headers.get("content-length")
+        if content_length is None:
+            # No Content-Length and no Transfer-Encoding means no body (RFC 9112).
+            if "transfer-encoding" in request.headers:
+                return JSONResponse({"detail": "Content-Length required"}, status_code=411)
+        elif (
+            not (content_length.isascii() and content_length.isdigit())
+            or int(content_length) > Config.API_MAX_BODY_BYTES
+        ):
+            return JSONResponse(
+                {"detail": "request body too large or invalid Content-Length"}, status_code=413
+            )
+    return await call_next(request)
 
 
 # --- Health & dashboard ---

@@ -17,6 +17,7 @@ import time
 
 from fastapi.testclient import TestClient
 
+from conftest import API_HEADERS
 from app import main as app_main
 from app.main import app
 
@@ -36,7 +37,7 @@ def test_nb01_health_answers_while_ingest_loop_syncs(metrics_env, monkeypatch):
 
     monkeypatch.setattr(app_main.ingest, "sync_from_router", slow_sync)
 
-    with TestClient(app) as client:
+    with TestClient(app, headers=API_HEADERS) as client:
         assert started.wait(timeout=5), "ingest loop never called sync_from_router"
         t0 = time.monotonic()
         resp = client.get("/health")
@@ -62,7 +63,7 @@ def test_nb02_health_answers_during_slow_force_sync(metrics_env, monkeypatch):
 
     monkeypatch.setattr(app_main.ingest, "sync_from_router", slow_sync)
 
-    with TestClient(app) as client:
+    with TestClient(app, headers=API_HEADERS) as client:
         armed.set()
         result: dict = {}
 

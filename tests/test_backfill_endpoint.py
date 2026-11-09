@@ -14,6 +14,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import API_HEADERS
 from app import backfill
 from app.config import Config
 from app.hmac_auth import compute_signature
@@ -85,7 +86,7 @@ def _row(event_id: str) -> tuple:
 @pytest.fixture()
 def client(metrics_env, monkeypatch):
     monkeypatch.setenv(ENV_NAME, TEST_KEY)
-    with TestClient(app) as c:
+    with TestClient(app, headers=API_HEADERS) as c:
         yield c
 
 
@@ -93,7 +94,7 @@ def client(metrics_env, monkeypatch):
 
 def test_bf01_503_when_secret_unset(metrics_env, monkeypatch):
     monkeypatch.delenv(ENV_NAME, raising=False)
-    with TestClient(app) as c:
+    with TestClient(app, headers=API_HEADERS) as c:
         raw = _body([])
         resp = _post(c, raw)
         assert resp.status_code == 503
@@ -101,7 +102,7 @@ def test_bf01_503_when_secret_unset(metrics_env, monkeypatch):
             "detail": "backfill endpoint disabled: METRICS_BACKFILL_HMAC_SECRET not set"
         }
     monkeypatch.setenv(ENV_NAME, "")
-    with TestClient(app) as c:
+    with TestClient(app, headers=API_HEADERS) as c:
         assert _post(c, _body([])).status_code == 503
 
 

@@ -21,6 +21,7 @@ import uuid
 
 import pytest
 
+from conftest import API_HEADERS
 from app.config import Config
 
 
@@ -134,7 +135,7 @@ def test_dashboard_returns_200_and_does_not_drop_cost_row(temp_dbs):
     # the temp SQLITE_PATH. TestClient's context manager runs the lifespan.
     from app.main import app
 
-    with TestClient(app) as client:
+    with TestClient(app, headers=API_HEADERS) as client:
         resp = client.get("/api/dashboard")
         assert resp.status_code == 200
         body = resp.json()

@@ -11,6 +11,7 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import API_HEADERS
 from app.config import Config
 from app.main import app
 
@@ -20,7 +21,7 @@ FORBIDDEN = ["/api/outcomes/connect?period=7d", "/api/outcomes/_now", "/api/outc
 @pytest.fixture()
 def client(metrics_env, monkeypatch):
     monkeypatch.chdir(metrics_env)
-    with TestClient(app, raise_server_exceptions=False) as c:
+    with TestClient(app, raise_server_exceptions=False, headers=API_HEADERS) as c:
         yield c
 
 

@@ -31,14 +31,16 @@ scaling. It's a small FastAPI service with a dashboard.
 pip install -r requirements.txt
 export EVENT_ROUTER_URL=http://localhost:8085            # event-router 1.1.0+
 export EVENT_ROUTER_TOKEN_FILE=/path/to/event-router-token  # or EVENT_ROUTER_TOKEN
-uvicorn app.main:app --host 0.0.0.0 --port 8086
+export METRICS_API_TOKEN="$(openssl rand -hex 32)"        # required: the API answers 503 without it
+uvicorn app.main:app --host 127.0.0.1 --port 8086
 ```
 
 Or via Docker:
 
 ```bash
 docker build -t bulletproof-metrics-engine .
-docker run -p 8086:8086 --network bulletproof \
+docker run -p 127.0.0.1:8086:8086 --network bulletproof \
+  -e METRICS_API_TOKEN \
   -e EVENT_ROUTER_URL=http://event-router:8085 \
   -e EVENT_ROUTER_TOKEN_FILE=/run/secrets/event_router_token \
   -v /path/to/event-router-token:/run/secrets/event_router_token:ro \
@@ -81,6 +83,8 @@ Upgrading from 1.1.x: `EVENT_ROUTER_DB` is gone — see the
 | Var | Default | Purpose |
 |-----|---------|---------|
 | `SQLITE_PATH` | `/data/metrics.sqlite` if `/data` is writable (the container), else `./data/metrics.sqlite` | Metrics store |
+| `METRICS_API_TOKEN` | *(unset)* | Shared token for the HTTP API, sent as `Authorization: Bearer`. Required: every route except `/health`, the dashboard page and the signed backfill answers 503 until it is set |
+| `API_MAX_BODY_BYTES` | `65536` | Largest request body on the token-protected POST routes |
 | `EVENT_ROUTER_URL` | `http://localhost:8085` | event-router API base for pull ingest; empty = pull ingest off |
 | `EVENT_ROUTER_TOKEN` | *(unset)* | The router's `EVENT_ROUTER_TOKEN`, sent as `Authorization: Bearer`; never logged |
 | `EVENT_ROUTER_TOKEN_FILE` | *(unset)* | File holding the token, used when `EVENT_ROUTER_TOKEN` is unset |

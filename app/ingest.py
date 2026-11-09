@@ -117,6 +117,27 @@ def _strict_text(value: Any, max_len: int) -> str | None:
     return value
 
 
+def parse_timestamp(value: Any) -> datetime | None:
+    """``value`` as an aware UTC datetime, or None when it is not ISO-8601.
+
+    A stored timestamp that is not a date breaks every time-bucketed query
+    (strftime() yields NULL) and is never purged (it sorts after any cutoff),
+    so both ingest paths refuse it. A value without an offset is taken as UTC.
+    """
+    if not isinstance(value, str) or not value or len(value) > MAX_TIMESTAMP_LEN:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    try:
+        return parsed.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        return None
+
+
 class RouterUnavailable(RuntimeError):
     """event-router could not be read. ``ingested`` counts rows stored before the failure."""
 
@@ -372,6 +393,9 @@ def _store_page(rows: list[dict[str, Any]], dropped: Sequence[tuple[str, str]] =
                 continue
             if _strict_text(row.get("timestamp"), MAX_TIMESTAMP_LEN) is None:
                 skips.append((label, f"timestamp is not a string of 1-{MAX_TIMESTAMP_LEN} characters"))
+                continue
+            if parse_timestamp(row["timestamp"]) is None:
+                skips.append((label, "timestamp is not an ISO-8601 date-time"))
                 continue
             conn.execute("SAVEPOINT ingest_row")
             try:
