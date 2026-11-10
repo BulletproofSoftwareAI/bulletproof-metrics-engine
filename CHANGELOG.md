@@ -4,7 +4,27 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 [Semantic Versioning](https://semver.org/). The single version source is
 `app/__init__.py` (`__version__`); FastAPI metadata and `GET /health` read it.
 
-## Unreleased — 2026-11-10 security review fixes
+## 1.2.5 — 2026-11-10 security review fixes
+
+Fixes from the 2026-11-10 org security review. This release breaks every existing caller of
+the API until a token is configured; read the next section before upgrading. The number is a
+patch number, as for the earlier security rounds, although the change is not backward
+compatible.
+
+### Changes that break existing setups
+
+- **Every `/api/*` call needs `Authorization: Bearer <METRICS_API_TOKEN>`.** Until
+  `METRICS_API_TOKEN` is set on the server those routes answer 503 (`API disabled`); with
+  it set, a call without the right token answers 401. Only `GET /health`, the dashboard
+  page `/`, `/static/` and the HMAC-signed `/api/backfill/costs` stay open.
+- **Producers** that POST to `/api/events/ingest` must send the header, keep bodies within
+  `API_MAX_BODY_BYTES` (default 65536, else 413) and text fields within 256 characters, and
+  send `timestamp` as an ISO-8601 date-time (else 422).
+- **The dashboard** shows no data until it is opened once as `/#token=<token>`; the token is
+  kept for that browser tab.
+- **The documented run commands publish on `127.0.0.1:8086`**, not on all interfaces. A
+  deployment started from the old commands is unchanged until it is restarted with the new
+  ones; other hosts then need a reverse proxy or an explicit bind address.
 
 ### Security
 - **The HTTP API now requires a shared token (breaking).** Every route except
@@ -25,6 +45,21 @@ All notable changes to bulletproof-metrics-engine. Versions follow
   until the database was edited by hand. Push now refuses it (422) and stores
   valid values as UTC ISO-8601; pull skips and counts such a router row; and the
   demand curves ignore any such row already stored.
+
+### Tests
+- `tests/test_api_token_and_timestamps.py`: the token gate (503 unset, 401 wrong, open
+  paths), the body and field bounds, and the timestamp handling on push, pull and read.
+  The existing suites send the token.
+
+### CI
+- The CodeQL workflow first asks whether the repository is private. While it is (and the
+  repository variable `CODEQL_ON_PRIVATE` is not `true`) the analysis is skipped instead of
+  failing at the upload.
+
+### Documentation
+- README, INSTALL, ADMINISTRATOR, HOW-TO-USE and `.env.example` describe
+  `METRICS_API_TOKEN` and the loopback run commands.
+- Repository links point at the `BulletproofSoftwareAI` organization.
 
 ## 1.2.4 — 2026-11-04 release-audit fix round 4
 
