@@ -50,10 +50,14 @@ export EVENT_ROUTER_URL=http://localhost:8085
 export EVENT_ROUTER_TOKEN_FILE=/path/to/event-router-token   # or EVENT_ROUTER_TOKEN
 # No router? Turn pull ingest off instead:  export EVENT_ROUTER_URL=
 
-uvicorn app.main:app --host 0.0.0.0 --port 8086
+# The HTTP API needs a shared token; without it every data route answers 503.
+export METRICS_API_TOKEN="$(openssl rand -hex 32)"        # required: the API answers 503 without it
+
+uvicorn app.main:app --host 127.0.0.1 --port 8086
 ```
 
-Then open <http://localhost:8086/> for the dashboard, or check health:
+Then open `http://localhost:8086/#token=<your METRICS_API_TOKEN>` for the dashboard
+(the part after `#` stays in the browser; it is not sent to the server), or check health:
 
 ```bash
 curl -s http://localhost:8086/health
@@ -72,7 +76,8 @@ curl -s http://localhost:8086/health
 ```bash
 docker build -t bulletproof-metrics-engine .
 
-docker run -p 8086:8086 --network bulletproof \
+docker run -p 127.0.0.1:8086:8086 --network bulletproof \
+  -e METRICS_API_TOKEN \
   -v "$(pwd)/data:/data" \
   -e EVENT_ROUTER_URL=http://event-router:8085 \
   -e EVENT_ROUTER_TOKEN_FILE=/run/secrets/event_router_token \

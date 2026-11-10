@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import API_HEADERS
 from app import ingest
 from app.config import Config
 
@@ -47,7 +48,7 @@ def client(metrics_env, monkeypatch):
     monkeypatch.delenv("METRICS_BACKFILL_HMAC_" + "SECRET", raising=False)
     from app.main import app
 
-    with TestClient(app, raise_server_exceptions=False) as c:
+    with TestClient(app, raise_server_exceptions=False, headers=API_HEADERS) as c:
         yield c
 
 

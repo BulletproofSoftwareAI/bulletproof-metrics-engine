@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import API_HEADERS
 from app import __version__
 from app.main import app
 
@@ -20,7 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 @pytest.fixture()
 def client(metrics_env, monkeypatch):
     monkeypatch.delenv("METRICS_BACKFILL_HMAC_SECRET", raising=False)
-    with TestClient(app) as c:
+    with TestClient(app, headers=API_HEADERS) as c:
         yield c
 
 

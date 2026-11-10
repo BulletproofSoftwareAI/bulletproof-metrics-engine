@@ -12,6 +12,8 @@ environment. Defaults are container-oriented.
 |-----|---------|---------|
 | `SQLITE_PATH` | `/data/metrics.sqlite` if `/data` is writable (the container), else `./data/metrics.sqlite` | Metrics database file. An explicit value always wins. |
 | `EVENT_ROUTER_URL` | `http://localhost:8085` | event-router API base. Pull ingest reads `GET /events?after_id=N` here. Set it to an empty string to turn pull ingest off. Compose stacks typically set `http://event-router:8085`. |
+| `METRICS_API_TOKEN` | *(unset)* | Shared token for this service's HTTP API (`Authorization: Bearer`). Read on every request; never logged. Unset = protected routes answer 503. |
+| `API_MAX_BODY_BYTES` | `65536` | Largest request body accepted on the token-protected POST routes (413 above it). |
 | `EVENT_ROUTER_TOKEN` | *(unset)* | The router's shared token (event-router's `EVENT_ROUTER_TOKEN`), sent as `Authorization: Bearer`. Read on every sync; never logged. |
 | `EVENT_ROUTER_TOKEN_FILE` | *(unset)* | Path to a file holding the token, used when `EVENT_ROUTER_TOKEN` is unset (e.g. a Docker/Kubernetes secret mount). |
 | `EVENT_ROUTER_TIMEOUT_SEC` | `5` | Connect/read timeout per router request. |
@@ -39,7 +41,8 @@ environment. Defaults are container-oriented.
 > each event; the pricing constants are configuration surface for cost modelling.
 
 Bind host and port are uvicorn command-line flags (`--host`, `--port`; the image
-uses `0.0.0.0:8086`), not environment variables.
+uses `0.0.0.0:8086` inside the container, so publish it with
+`-p 127.0.0.1:8086:8086`), not environment variables.
 
 ## Storage
 
@@ -147,11 +150,21 @@ stay responsive during a long sync. A lock serialises the ingest loop and
 - **No router database access.** The engine reads event-router only over its
   authenticated HTTP API and needs no volume from it. Keep the router token in a
   secret store and pass it as `EVENT_ROUTER_TOKEN` or `EVENT_ROUTER_TOKEN_FILE`.
-- **No built-in auth.** The service exposes no authentication or authorization of
-  its own. The ingestion and report endpoints (`POST /api/events/ingest`,
-  `POST /api/sync`, `POST /api/reports/weekly-digest`) accept unauthenticated
-  requests. **Deploy behind your own network controls / ingress auth** — do not
-  expose it directly to untrusted networks.
+- **Shared API token.** Every route needs `Authorization: Bearer <METRICS_API_TOKEN>`
+  except `GET /health`, the dashboard page `GET /` (an HTML shell with no data),
+  `/static/` and the signed backfill route. The token is compared in constant
+  time, is not accepted in the query string, and is never logged. With
+  `METRICS_API_TOKEN` unset the protected routes answer 503 (fail closed).
+  Request bodies on the protected POST routes are capped at `API_MAX_BODY_BYTES`,
+  text fields at 256 characters, and `timestamp` must be ISO-8601. It is one
+  token for all callers, with no roles: anyone holding it can read and write.
+  The service speaks plain HTTP, so **publish it on loopback (as the run commands
+  do) or behind a TLS-terminating ingress** — do not expose it directly to
+  untrusted networks.
+- **Dashboard.** Open it as `/#token=<METRICS_API_TOKEN>`. The page script reads
+  the token from the URL fragment (never sent to the server), keeps it in the
+  tab's session storage, removes it from the address bar and sends it as the
+  bearer header on its API calls.
 - **Signed backfill.** `POST /api/backfill/costs` is the one write endpoint with
   its own auth: HMAC-SHA256 over `<timestamp>.<raw body>` with the shared backfill
   secret, within ±`BACKFILL_SIGNATURE_MAX_SKEW_SEC`, verified before the body is

@@ -47,6 +47,10 @@ class Config:
     # SQLite busy timeout (seconds) for every metrics-DB connection
     SQLITE_BUSY_TIMEOUT_SEC = float(os.environ.get("SQLITE_BUSY_TIMEOUT_SEC", "15"))
 
+    # Largest request body accepted on the token-protected POST routes
+    # (/api/events/ingest, /api/sync, /api/reports/weekly-digest).
+    API_MAX_BODY_BYTES = int(os.environ.get("API_MAX_BODY_BYTES", "65536"))
+
     # Cost backfill endpoint (POST /api/backfill/costs). The HMAC secret itself
     # is read per request from the environment, never stored on this class.
     BACKFILL_MAX_BODY_BYTES = int(os.environ.get("BACKFILL_MAX_BODY_BYTES", "1048576"))

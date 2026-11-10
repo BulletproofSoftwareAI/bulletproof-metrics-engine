@@ -94,9 +94,30 @@ function colspanRow(text, cols) {
     td.colSpan = cols; td.textContent = text; tr.appendChild(td); return tr;
 }
 
+// The API needs the METRICS_API_TOKEN. Open the dashboard as /#token=<token>: the
+// fragment is never sent to the server or written to its logs. It is kept for this
+// tab only (sessionStorage) and removed from the address bar.
+function apiToken() {
+    const m = /(?:^#|&)token=([^&]+)/.exec(location.hash);
+    if (m) {
+        try { sessionStorage.setItem('metricsApiToken', decodeURIComponent(m[1])); } catch (e) { /* storage blocked */ }
+        history.replaceState(null, '', location.pathname + location.search);
+        return decodeURIComponent(m[1]);
+    }
+    try { return sessionStorage.getItem('metricsApiToken') || ''; } catch (e) { return ''; }
+}
+const API_TOKEN = apiToken();
+async function api(path) {
+    const r = await fetch(path, { headers: API_TOKEN ? { 'Authorization': 'Bearer ' + API_TOKEN } : {} });
+    if (r.status === 401) throw new Error('API token missing or wrong: open the dashboard as /#token=<METRICS_API_TOKEN>');
+    if (r.status === 503) throw new Error('API disabled: METRICS_API_TOKEN is not set on the server');
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' from ' + path);
+    return r.json();
+}
+
 async function refresh() {
     try {
-        const d = await fetch('/api/dashboard').then(r => r.json());
+        const d = await api('/api/dashboard');
         const o = d.outcomes_7d, p = d.predictions;
 
         $('m-completion').textContent = ((o.completion_rate.value || 0) * 100).toFixed(1) + '%';
@@ -165,7 +186,7 @@ async function refresh() {
         if (!targets.length) tb.appendChild(colspanRow('No agents have enough activity yet', 2));
         else targets.forEach(t => tb.appendChild(row([t.agent_id, t.calls_7d])));
 
-        const ce = await fetch('/api/cost-events?limit=25').then(r => r.json());
+        const ce = await api('/api/cost-events?limit=25');
         const cet = $('cost-events-tbody'); clear(cet);
         if (!ce.events.length) cet.appendChild(colspanRow('No cost events ingested yet', 6));
         else ce.events.forEach(e => {
@@ -195,7 +216,7 @@ async function refresh() {
 
         $('last-updated').textContent = 'Last updated: ' + new Date().toLocaleString();
         return d;
-    } catch (e) { console.error(e); return null; }
+    } catch (e) { console.error(e); $('last-updated').textContent = String(e.message || e); return null; }
 }
 // Poll at the interval /api/dashboard advertises (DASHBOARD_REFRESH_SEC, default 30 s).
 async function startPolling() {
