@@ -101,6 +101,9 @@ Upgrading from 1.1.x: `EVENT_ROUTER_DB` is gone — see the
 | `BACKFILL_SIGNATURE_MAX_SKEW_SEC` | `300` | Allowed clock skew for backfill signatures |
 | `HISTORY_DAYS_FOR_DEMAND_CURVE` | `30` | History window for the hourly/weekly demand curves (cost forecasts use fixed lookbacks) |
 | `MAPE_DEGRADATION_THRESHOLD_PCT` | `40.0` | Threshold for the `degraded` flag of `/api/predictions/mape` (see Not implemented) |
+| `SESSION_TRAJECTORY_MIN_TASKS` | `3` | Completed tasks a session needs before `/api/predictions/session/{session_id}` projects its trajectory |
+| `CACHE_PREWARM_HOUR` | `6` | UTC hour at which the daily pre-warm job computes the targets and logs their count |
+| `DASHBOARD_REFRESH_SEC` | `30` | Dashboard polling interval, advertised by `GET /api/dashboard` |
 
 Model-pricing constants (`PRICING_*`) are read from the environment but not yet
 applied: metrics use the `cost_cents` carried on each event (see
@@ -114,6 +117,30 @@ applied: metrics use the `cost_cents` carried on each event (see
 - **Stored pre-warm runs.** Pre-warm targets are computed on request and logged daily;
   the `prewarm_runs` table exists in the schema but is never written.
 - **Roll-up API.** `metric_rollups` is written at purge time but no endpoint reads it.
+
+## Place in the Bulletproof suite
+
+[bulletproofsoftware](https://github.com/BulletproofSoftwareAI/bulletproofsoftware)
+installs the Bulletproof toolset as one Docker Compose stack. Its release one is
+in progress and not published yet; this is what its `main` branch holds today.
+
+- **Pinned release.** `components.lock` pins this repo at tag `v1.3.0`, commit
+  `a29de4df08d8a060b84b420ddcfdba56b9165db1`, for the `python-services` image.
+  This repo's `main` is one commit ahead of that tag (`6fece42`, a CI runner
+  change to `.github/workflows/` only).
+- **How it is built there.** `build/components/metrics-engine.sh` installs the
+  app under `/opt/bp/metrics-engine` in a venv filled from a hash-pinned
+  requirements file, and checks that the app imports with the stack's settings.
+- **How it runs there.** It has its own container,
+  `bulletproofsoftware-metrics-engine`, from the `python-services` image. The
+  service listens on `127.0.0.1:8086` inside it and is reached only through that
+  container's relay on port 8180, by the front door and the home app. Its SQLite
+  store is on the `metrics-engine-data` volume, and it pulls the routing log from
+  the stack's event-router.
+- **API access there.** The front door routes `/api/metrics-engine/*` to this
+  service only for a signed-in admin, and then this service's own
+  `METRICS_API_TOKEN` still applies. The dashboard page (`/`) answers 404 through
+  the front door.
 
 ## Documentation
 
