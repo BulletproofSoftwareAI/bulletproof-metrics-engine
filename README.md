@@ -25,6 +25,48 @@ scaling. It's a small FastAPI service with a dashboard.
   cost/token data from agent-economics candidates (off until a secret is set;
   see [docs/backfill-endpoint.md](docs/backfill-endpoint.md)).
 
+## Quick start (standalone, no event-router)
+
+The service runs on its own: producers push events to it and it computes the
+metrics. Docker and `openssl` are the only prerequisites.
+
+```bash
+git clone https://github.com/BulletproofSoftwareAI/bulletproof-metrics-engine.git
+cd bulletproof-metrics-engine
+printf 'METRICS_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
+docker compose up -d --build
+curl -s http://127.0.0.1:8086/health
+# {"status":"ok","service":"metrics-engine","version":"1.3.0",...}
+```
+
+Push one task's lifecycle (a dispatch, then a completion, joined by
+`correlation_id`) and read the metric back:
+
+```bash
+TOKEN=$(sed -n 's/^METRICS_API_TOKEN=//p' .env)
+for evt in dispatch complete; do
+  curl -s -X POST http://127.0.0.1:8086/api/events/ingest \
+    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    -d '{"event_id":"demo-'"$evt"'","correlation_id":"demo-task-1","agent_id":"demo-agent","event_type":"task.'"$evt"'","cost_cents":1.5}'
+  echo
+done
+# {"event_id":"demo-dispatch","stored":true}
+# {"event_id":"demo-complete","stored":true}
+curl -s -H "Authorization: Bearer $TOKEN" \
+  'http://127.0.0.1:8086/api/outcomes/completion_rate?period=24h'
+# {"metric":"completion_rate","period":"24h","value":1.0,"completed":1,"total":1}
+```
+
+The dashboard is `http://127.0.0.1:8086/#token=<your METRICS_API_TOKEN>`. Event
+types and fields are in [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md). Port 8086 is
+this repo's row in the suite's shared [port table](https://github.com/BulletproofSoftwareAI/bulletproof-marketplace/blob/main/PORTS.md); move it with
+`METRICS_PORT=<port>` in `.env`. Stop with `docker compose down` (add `-v` to
+delete the stored metrics).
+
+To also pull from event-router, add `EVENT_ROUTER_URL` (for a router on the
+Docker host, `http://host.docker.internal:8085`) and `EVENT_ROUTER_TOKEN` to
+`.env` and run `docker compose up -d` again.
+
 ## Run it
 
 ```bash
@@ -35,9 +77,19 @@ export METRICS_API_TOKEN="$(openssl rand -hex 32)"        # required: the API an
 uvicorn app.main:app --host 127.0.0.1 --port 8086
 ```
 
-Or via Docker:
+Or via Docker, standalone (push ingest only):
 
 ```bash
+docker build -t bulletproof-metrics-engine .
+docker run -p 127.0.0.1:8086:8086 -e METRICS_API_TOKEN -e EVENT_ROUTER_URL= \
+  -v "$(pwd)/data:/data" bulletproof-metrics-engine
+```
+
+With a containerised event-router, both containers need one user-defined
+network. Nothing creates it for you, so create it first:
+
+```bash
+docker network create bulletproof        # once; skip if it already exists
 docker build -t bulletproof-metrics-engine .
 docker run -p 127.0.0.1:8086:8086 --network bulletproof \
   -e METRICS_API_TOKEN \
@@ -51,9 +103,8 @@ docker run -p 127.0.0.1:8086:8086 --network bulletproof \
 `EVENT_ROUTER_URL` is resolved from **inside the container**, where `localhost` is
 the container itself. Pick the setup that matches where the router runs:
 
-- **Router in a container** (as above): put both containers on one user-defined
-  network (`docker network create bulletproof`, once) and give the router the name
-  `event-router` there (`docker run --network bulletproof --name event-router …`,
+- **Router in a container** (as above): the router must be on the same network
+  under the name `event-router` (`docker run --network bulletproof --name event-router …`,
   or `docker network connect --alias event-router bulletproof <router-container>`).
   The default `bridge` network has no name resolution, so without `--network` the
   hostname `event-router` does not resolve.

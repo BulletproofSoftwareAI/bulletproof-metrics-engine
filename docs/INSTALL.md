@@ -71,9 +71,27 @@ curl -s http://localhost:8086/health
 > service creates the parent directory on startup and initialises the schema
 > automatically.
 
-## Option B — Docker
+## Option B — Docker Compose (standalone)
+
+`compose.yaml` runs the service on its own, with push ingest and pull ingest off:
 
 ```bash
+printf 'METRICS_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
+docker compose up -d --build
+curl -s http://127.0.0.1:8086/health
+```
+
+The metrics database lives in the named volume `metrics-data`. Set
+`METRICS_PORT` in `.env` to publish on another host port, and `EVENT_ROUTER_URL`
+plus `EVENT_ROUTER_TOKEN` to add pull ingest from event-router. The README's
+Quick start shows a working `POST /api/events/ingest` example.
+
+## Option C — Docker, with a containerised event-router
+
+The router network is not created by anything else; create it once first:
+
+```bash
+docker network create bulletproof        # skip if it already exists
 docker build -t bulletproof-metrics-engine .
 
 docker run -p 127.0.0.1:8086:8086 --network bulletproof \
