@@ -116,14 +116,18 @@ machine learning:
 
 - It does not train or run ML models — forecasts are statistical only.
 - It does not open the event-router database at all; it reads the router's API.
-- It ships no authentication layer of its own — deploy it behind your own
-  network/ingress controls (see [ADMINISTRATOR.md](ADMINISTRATOR.md)).
+- It has no per-user accounts or roles: the API is guarded by one shared bearer token
+  (`METRICS_API_TOKEN`; every route except `/health`, the dashboard page `/`,
+  `/static/*` and the HMAC-signed backfill answers 503 until it is set). It speaks plain
+  HTTP, so keep it on loopback or behind a TLS-terminating ingress (see
+  [ADMINISTRATOR.md](ADMINISTRATOR.md#security-posture)).
 
 ## Contents of this repo
 
 ```
 app/
   main.py            FastAPI app: routes, background loops, lifespan
+  api_auth.py        Shared bearer-token gate (METRICS_API_TOKEN)
   config.py          Env-driven configuration
   db.py              SQLite schema + connection/transaction helpers
   ingest.py          Pull-from-router + push ingestion
@@ -136,9 +140,10 @@ app/
   retention.py       90-day granular purge + roll-up
   templates/
     dashboard.html   HTML dashboard (Chart.js)
-tests/               pytest suite (conftest.py + 13 test modules; the live
+tests/               pytest suite (conftest.py + 14 test modules; the live
                      router tests need an event-router checkout, see INSTALL.md)
 Dockerfile           python:3.12-slim, runs as non-root appuser
+compose.yaml         standalone install: one container, push ingest, port 8086
 .github/workflows/ci.yml       compile + pytest CI
 .github/workflows/codeql.yml   CodeQL static analysis
 ```
