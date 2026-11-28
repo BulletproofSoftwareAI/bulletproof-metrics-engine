@@ -4,7 +4,8 @@ Every endpoint below is served by the FastAPI app in [`app/main.py`](../app/main
 The default port is **8086**. Examples assume the service is running locally.
 
 Every `/api/` call below needs the shared token (see
-[ADMINISTRATOR.md](ADMINISTRATOR.md)); only `/health` does not. Add this header
+[ADMINISTRATOR.md](ADMINISTRATOR.md)), except `POST /api/backfill/costs`, which is
+HMAC-signed instead; `/health` and the dashboard page `/` need none. Add this header
 to each `curl` example:
 
 ```bash
@@ -204,10 +205,13 @@ contract, signing example and matching rules: [backfill-endpoint.md](backfill-en
 
 ## Interactive API docs
 
-FastAPI serves auto-generated docs while the app is running:
+FastAPI serves auto-generated docs while the app is running, at `/docs` (Swagger UI),
+`/redoc` (ReDoc) and `/openapi.json`. They are behind the same bearer token as the API,
+so a plain browser visit gets 401. Fetch the schema with the token instead:
 
-- Swagger UI: <http://localhost:8086/docs>
-- ReDoc: <http://localhost:8086/redoc>
+```bash
+curl -s -H "Authorization: Bearer $METRICS_API_TOKEN" http://localhost:8086/openapi.json
+```
 
 ---
 
