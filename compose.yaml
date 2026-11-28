@@ -14,7 +14,8 @@
 # Move the host side with METRICS_PORT=<port>.
 services:
   metrics-engine:
-    build: .
+    # The published release image, pinned by digest (built from this repo's release tag).
+    image: ghcr.io/bulletproofsoftware-ai/bulletproof-metrics-engine:1.3.1@sha256:f63962c7bb60b8d0e6889026bdb0f1e9259071647c1155e863e0275835ee65bd
     restart: unless-stopped
     ports:
       - "127.0.0.1:${METRICS_PORT:-8086}:8086"
