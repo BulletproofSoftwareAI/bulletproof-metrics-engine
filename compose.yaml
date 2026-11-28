@@ -1,0 +1,35 @@
+# bulletproof-metrics-engine on its own: one container, no event-router needed.
+#
+#   printf 'METRICS_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
+#   docker compose up -d --build
+#   curl -s http://127.0.0.1:8086/health
+#
+# Events arrive by push (POST /api/events/ingest, README "Quick start"). Pull
+# ingest from bulletproof-event-router is off unless EVENT_ROUTER_URL is set
+# (in .env or the shell), e.g. EVENT_ROUTER_URL=http://host.docker.internal:8085
+# plus EVENT_ROUTER_TOKEN for a router on the Docker host.
+#
+# Port 8086 is this repo's row in the suite's shared port table:
+# https://github.com/BulletproofSoftwareAI/bulletproof-marketplace/blob/main/PORTS.md
+# Move the host side with METRICS_PORT=<port>.
+services:
+  metrics-engine:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${METRICS_PORT:-8086}:8086"
+    environment:
+      # Required: every /api/* route answers 503 without it.
+      METRICS_API_TOKEN: ${METRICS_API_TOKEN:?set METRICS_API_TOKEN in .env (see the comment at the top of compose.yaml)}
+      # Empty = pull ingest off (push only). Set it to use event-router.
+      EVENT_ROUTER_URL: ${EVENT_ROUTER_URL:-}
+      EVENT_ROUTER_TOKEN: ${EVENT_ROUTER_TOKEN:-}
+      SQLITE_PATH: /data/metrics.sqlite
+    volumes:
+      - metrics-data:/data
+    security_opt:
+      - no-new-privileges:true
+    # The image's HEALTHCHECK polls http://localhost:8086/health.
+
+volumes:
+  metrics-data:

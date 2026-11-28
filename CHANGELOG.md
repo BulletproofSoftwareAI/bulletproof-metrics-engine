@@ -4,6 +4,20 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 [Semantic Versioning](https://semver.org/). The single version source is
 `app/__init__.py` (`__version__`); FastAPI metadata and `GET /health` read it.
 
+## Unreleased
+
+### Added
+- `compose.yaml`: the standalone install. One container, push ingest only (`EVENT_ROUTER_URL`
+  empty), `METRICS_API_TOKEN` read from `.env`, data in the named volume `metrics-data`, host
+  port `${METRICS_PORT:-8086}` (the suite's shared port table).
+- README Quick start: the standalone path first, with a working `POST /api/events/ingest`
+  example and the metric it produces.
+
+### Fixed
+- The Docker examples no longer assume a `bulletproof` network that nothing creates: the
+  standalone `docker run` has no `--network`, and the event-router variant creates the
+  network first.
+
 ## 1.3.0 — 2026-11-10 security review fixes
 
 Fixes from the 2026-11-10 org security review. This release breaks every existing caller of
