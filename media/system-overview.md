@@ -1,6 +1,6 @@
 # Bulletproof Metrics Engine: Strategic Briefing
 
-> **Describes 1.0, not the current release (1.3.0).** This briefing, the deck
+> **Describes 1.0, not the current release (1.3.1).** This briefing, the deck
 > (`bulletproof-metrics-engine-deck.pdf`) and the video (`system-overview.mp4`)
 > were generated for 1.0 and have not been regenerated. Read them for the
 > architecture, not for setup; the current docs are in [docs/](../docs/).
