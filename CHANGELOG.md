@@ -4,7 +4,7 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 [Semantic Versioning](https://semver.org/). The single version source is
 `app/__init__.py` (`__version__`); FastAPI metadata and `GET /health` read it.
 
-## Unreleased
+## 1.3.1 — 2026-11-28 standalone compose install
 
 ### Added
 - `compose.yaml`: the standalone install. One container, push ingest only (`EVENT_ROUTER_URL`
