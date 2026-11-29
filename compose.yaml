@@ -1,7 +1,7 @@
 # bulletproof-metrics-engine on its own: one container, no event-router needed.
 #
 #   printf 'METRICS_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
-#   docker compose up -d --build
+#   docker compose up -d   # pulls the release image pinned below
 #   curl -s http://127.0.0.1:8086/health
 #
 # Events arrive by push (POST /api/events/ingest, README "Quick start"). Pull
