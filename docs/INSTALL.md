@@ -77,7 +77,7 @@ curl -s http://localhost:8086/health
 
 ```bash
 printf 'METRICS_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
-docker compose up -d --build
+docker compose up -d   # pulls the published image (pinned by digest in compose.yaml)
 curl -s http://127.0.0.1:8086/health
 ```
 
