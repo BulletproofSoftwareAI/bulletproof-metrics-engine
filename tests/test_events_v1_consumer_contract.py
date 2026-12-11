@@ -41,7 +41,7 @@ from conftest import STUB_TOKEN
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VENDORED = Path(__file__).resolve().parent / "contracts" / "events-v1.schema.json"
-EVENTS_V1_SHA256 = "65ec91e3db107960531cb87ff975c92f2042cb83604c448be545af2d512dbecb"
+EVENTS_V1_SHA256 = "8ddd2cb337d53ee2822d6734723ed58522f52d021e3b8287a09523bda4142134"
 SCHEMA_ID = "urn:bulletproof:contract:events:v1"
 
 SCHEMA: dict[str, Any] = json.loads(VENDORED.read_text(encoding="utf-8"))
