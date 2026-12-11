@@ -1,0 +1,651 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bulletproof:contract:events:v1",
+  "title": "Bulletproof events contract (events/v1)",
+  "description": "The event envelope accepted by event-router at POST /events and POST /events/sync, and the documents it returns from those routes and from the routing-log read API (GET /events, GET /events?after_id=, GET /events/{event_id}). The root schema is the envelope; validate the other documents against the named $defs (for example urn:bulletproof:contract:events:v1#/$defs/pull_response). Kernel audit-event v1 envelopes travel inside this envelope as category 'governance', type 'audit_event'; see contracts/README.md for the mapping.",
+  "$ref": "#/$defs/envelope",
+  "$defs": {
+    "envelope": {
+      "title": "Event envelope (request body)",
+      "description": "What a producer sends. Unknown top-level fields are refused by this contract because the router drops them without routing them.",
+      "type": "object",
+      "required": [
+        "category",
+        "type",
+        "source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "description": "Taxonomy category key. No dots: the routed name is '<category>.<type>'.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^.]+$"
+        },
+        "type": {
+          "description": "Event type within the category. May contain dots.",
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "description": "Event data. Omitted means {}.",
+          "type": "object"
+        },
+        "source": {
+          "description": "Identity of the emitter.",
+          "type": "string",
+          "minLength": 1
+        },
+        "timestamp": {
+          "description": "When the event happened, RFC 3339. Omitted or null: the router uses its receive time.",
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "correlation_id": {
+          "description": "Trace identifier shared by related events. Omitted or null: the router generates a UUID.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/kernel_audit_rule"
+        }
+      ]
+    },
+    "kernel_audit_rule": {
+      "description": "An envelope that declares payload.audit_schema 'audit-event.v1' must be category 'governance', type 'audit_event', and carry a valid kernel audit-event v1 object in payload.audit_event.",
+      "if": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": [
+              "audit_schema"
+            ],
+            "properties": {
+              "audit_schema": {
+                "const": "audit-event.v1"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "category",
+          "type",
+          "payload"
+        ],
+        "properties": {
+          "category": {
+            "const": "governance"
+          },
+          "type": {
+            "const": "audit_event"
+          },
+          "payload": {
+            "$ref": "#/$defs/kernel_audit_payload_v1"
+          }
+        }
+      }
+    },
+    "kernel_audit_payload_v1": {
+      "title": "Payload of a kernel audit event carried as governance.audit_event",
+      "type": "object",
+      "required": [
+        "audit_schema",
+        "audit_type",
+        "audit_event"
+      ],
+      "properties": {
+        "audit_schema": {
+          "const": "audit-event.v1"
+        },
+        "audit_type": {
+          "description": "Equal to audit_event.event_type (the taxonomy's required field for governance.audit_event).",
+          "type": "string",
+          "minLength": 1
+        },
+        "audit_event": {
+          "$ref": "https://schemas.conductor-kernel.example/events/audit-event.v1.schema.json"
+        }
+      }
+    },
+    "kernel_audit_event_v1": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://schemas.conductor-kernel.example/events/audit-event.v1.schema.json",
+      "title": "Audit Event Envelope (v1)",
+      "description": "Envelope for events emitted from inside n8n Code nodes via the kernel n8n-audit-emitter template (templates/n8n-audit-emitter.json). This is the payload the template POSTs to kernel.audit_emit. Required fields enforce REQ-KER-018 + RC-12 / F-12 (parent_id composition).",
+      "type": "object",
+      "required": [
+        "event_type",
+        "trace_id",
+        "parent_id",
+        "timestamp"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event_type": {
+          "type": "string",
+          "description": "Audit event type (e.g., 'agent.dispatch', 'stream.event_handled', 'tool.call'). Defined by emitting node, recorded in governance audit.db event_type column.",
+          "minLength": 1
+        },
+        "trace_id": {
+          "type": "string",
+          "description": "Causality root for this trace. Inherited from the incoming webhook event or computed at workflow start. All audit rows produced by this n8n execution share this trace_id."
+        },
+        "parent_id": {
+          "type": "string",
+          "description": "Identity of the emitting workflow node, formed as '<stream_id>:<n8n_node_id>' per F-12 per-node identity slot. The kernel relies on this composition so cross-system traces resolve node-level provenance.",
+          "pattern": "^[A-Za-z0-9_-]+:[A-Za-z0-9_-]+$"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO-8601 UTC. Auto-set by the audit-emitter if absent on the inbound POST."
+        },
+        "model_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For agent.dispatch events: which Claude model the dispatched agent used."
+        },
+        "system_prompt_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 of the dispatched agent's system prompt; null for non-dispatch events."
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Literal prompt content. Mutually exclusive with prompt_ref per RC-6 / F-04. KER-AE-004 audit_payload_mixed_forms if both are provided."
+        },
+        "prompt_ref": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "sha256",
+            "storage_uri"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "storage_uri": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          "description": "Reference to prompt content stored elsewhere (RC-6)."
+        },
+        "response": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Literal response content. See prompt for ref-form."
+        },
+        "response_ref": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "sha256",
+            "storage_uri"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "storage_uri": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        },
+        "tool_calls": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "List of tool invocations during dispatch.",
+          "items": {
+            "type": "object",
+            "required": [
+              "tool_name"
+            ],
+            "properties": {
+              "tool_name": {
+                "type": "string"
+              },
+              "input_summary": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "output_summary": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "latency_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "cot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Chain-of-thought if available; may be ref'd."
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "CLUE agents' confidence score."
+        },
+        "untrusted_regions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "When dispatch_agent_v2 envelope form is used, the regions that contained untrusted input.",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "budget_echo": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The budget object that governed this dispatch (echoed for traceability).",
+          "additionalProperties": true
+        },
+        "tokens_used": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "input": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "output": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "comment": "RC-6 / F-04 mutual exclusion: prompt vs prompt_ref",
+          "not": {
+            "allOf": [
+              {
+                "properties": {
+                  "prompt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "prompt"
+                ]
+              },
+              {
+                "properties": {
+                  "prompt_ref": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "prompt_ref"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "comment": "RC-6 / F-04 mutual exclusion: response vs response_ref",
+          "not": {
+            "allOf": [
+              {
+                "properties": {
+                  "response": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "response"
+                ]
+              },
+              {
+                "properties": {
+                  "response_ref": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "response_ref"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "delivered_event": {
+      "title": "Event as delivered to webhook consumers",
+      "description": "The JSON body event-router POSTs to a webhook consumer: the envelope with event_id added and timestamp and correlation_id filled in.",
+      "type": "object",
+      "required": [
+        "event_id",
+        "category",
+        "type",
+        "payload",
+        "source",
+        "timestamp",
+        "correlation_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "category": {
+          "$ref": "#/$defs/envelope/properties/category"
+        },
+        "type": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "source": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "emit_response": {
+      "title": "Response from POST /events (202) and POST /events/sync (200 or 422)",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/emit_queued"
+        },
+        {
+          "$ref": "#/$defs/emit_rejected"
+        },
+        {
+          "$ref": "#/$defs/emit_result"
+        }
+      ]
+    },
+    "emit_queued": {
+      "description": "POST /events only: routing is still running after 50 ms and continues in the background.",
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "const": "queued"
+        }
+      }
+    },
+    "emit_rejected": {
+      "description": "The taxonomy refused the category. Nothing was logged or routed.",
+      "type": "object",
+      "required": [
+        "event_id",
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "const": "rejected"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "emit_result": {
+      "description": "The routing decision.",
+      "type": "object",
+      "required": [
+        "event_id",
+        "correlation_id",
+        "status",
+        "matched_rules",
+        "consumers_targeted",
+        "successes",
+        "failures",
+        "latency_ms"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "correlation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "routed",
+            "no_handlers",
+            "all_failed"
+          ]
+        },
+        "matched_rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "consumers_targeted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "successes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "latency_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "routing_log_row": {
+      "title": "One routing-log row (GET /events/{event_id}, and each item of a pull response)",
+      "description": "The routing log records the routing decision, not the whole envelope: source and the envelope timestamp are not stored. timestamp here is when the router logged the decision. List columns are JSON text, not arrays.",
+      "type": "object",
+      "required": [
+        "id",
+        "event_id",
+        "correlation_id",
+        "category",
+        "type",
+        "matched_rules",
+        "consumers_targeted",
+        "delivery_status",
+        "routing_latency_ms",
+        "timestamp",
+        "payload_json"
+      ],
+      "properties": {
+        "id": {
+          "description": "Monotonic cursor for GET /events?after_id=.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "correlation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "category": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "matched_rules": {
+          "type": "string",
+          "contentMediaType": "application/json",
+          "contentSchema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "consumers_targeted": {
+          "type": "string",
+          "contentMediaType": "application/json",
+          "contentSchema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "delivery_status": {
+          "type": "string",
+          "contentMediaType": "application/json",
+          "contentSchema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "JSON list with one entry per consumer: 'ok', 'fail:<reason>' or 'delayed:<bucket>'."
+        },
+        "routing_latency_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "payload_json": {
+          "description": "The envelope payload as JSON text; null when the payload was empty.",
+          "anyOf": [
+            {
+              "type": "string",
+              "contentMediaType": "application/json",
+              "contentSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "pull_response": {
+      "title": "Response from GET /events (with or without after_id)",
+      "description": "With after_id: rows whose id is greater, oldest first, at most limit (1-1000). Without after_id: newest first. count equals the number of items in events.",
+      "type": "object",
+      "required": [
+        "events",
+        "count"
+      ],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/routing_log_row"
+          }
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}
