@@ -16,6 +16,13 @@ All notable changes to bulletproof-metrics-engine. Versions follow
   or when the suite's stub router stops answering per the contract.
 - `requirements-dev.txt`: test-only dependencies (`jsonschema`, pinned with its dependencies). CI
   installs it. The image is unchanged.
+- `.github/workflows/events-contract-drift.yml`: weekly (Mondays 06:23 UTC), on demand, and on
+  pull requests that touch the vendored contract or its test. It checks out event-router `main`
+  and fails, with an error annotation and a job summary naming the router commit and the hash it
+  found, when the router's `contracts/events-v1.schema.json` differs from the pinned copy or is
+  missing.
+- An explicit `EVENT_ROUTER_SRC` without `contracts/events-v1.schema.json` now fails the drift
+  test instead of skipping it.
 
 ## 1.3.1 — 2026-11-28 standalone compose install
 
