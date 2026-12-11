@@ -64,13 +64,22 @@ def assert_valid(definition: str, instance: Any) -> None:
 
 
 def _router_src() -> Path | None:
-    candidates = []
-    if os.environ.get("EVENT_ROUTER_SRC"):
-        candidates.append(Path(os.environ["EVENT_ROUTER_SRC"]).expanduser())
-    candidates.append(REPO_ROOT.parent / "bulletproof-event-router")
-    for path in candidates:
-        if (path / "contracts" / "events-v1.schema.json").is_file():
-            return path
+    """The event-router source to compare with: EVENT_ROUTER_SRC, else a sibling checkout.
+
+    An explicit EVENT_ROUTER_SRC without the contract file is a failure, not a skip: the
+    scheduled drift workflow sets it, and a router that stopped publishing the file (or
+    moved it) must not pass as "no drift".
+    """
+    explicit = os.environ.get("EVENT_ROUTER_SRC", "").strip()
+    if explicit:
+        path = Path(explicit).expanduser()
+        if not (path / "contracts" / "events-v1.schema.json").is_file():
+            pytest.fail(f"EVENT_ROUTER_SRC={path} has no contracts/events-v1.schema.json: "
+                        "event-router no longer publishes events/v1 there")
+        return path
+    sibling = REPO_ROOT.parent / "bulletproof-event-router"
+    if (sibling / "contracts" / "events-v1.schema.json").is_file():
+        return sibling
     return None
 
 
