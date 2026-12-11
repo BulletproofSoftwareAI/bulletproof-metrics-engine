@@ -4,6 +4,19 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 [Semantic Versioning](https://semver.org/). The single version source is
 `app/__init__.py` (`__version__`); FastAPI metadata and `GET /health` read it.
 
+## Unreleased
+
+### Added
+- **events/v1 consumer contract test.** `tests/test_events_v1_consumer_contract.py` validates what
+  pull ingest reads from event-router (`GET /events?after_id=`, `GET /events/{event_id}`) against
+  a vendored copy of event-router's `contracts/events-v1.schema.json`
+  (`tests/contracts/events-v1.schema.json`), pinned by sha256. It fails when the copy is edited,
+  when the router source in `EVENT_ROUTER_SRC` (or a sibling `bulletproof-event-router` checkout)
+  publishes a different file, when ingest starts reading a field the contract does not require,
+  or when the suite's stub router stops answering per the contract.
+- `requirements-dev.txt`: test-only dependencies (`jsonschema`, pinned with its dependencies). CI
+  installs it. The image is unchanged.
+
 ## 1.3.1 — 2026-11-28 standalone compose install
 
 ### Added
