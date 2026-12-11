@@ -4,7 +4,7 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 [Semantic Versioning](https://semver.org/). The single version source is
 `app/__init__.py` (`__version__`); FastAPI metadata and `GET /health` read it.
 
-## Unreleased
+## 1.3.2 — 2026-12-11 events/v1 consumer contract test
 
 ### Added
 - **events/v1 consumer contract test.** `tests/test_events_v1_consumer_contract.py` validates what

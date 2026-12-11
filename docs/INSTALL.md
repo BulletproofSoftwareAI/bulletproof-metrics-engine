@@ -61,7 +61,7 @@ Then open `http://localhost:8086/#token=<your METRICS_API_TOKEN>` for the dashbo
 
 ```bash
 curl -s http://localhost:8086/health
-# {"status":"ok","service":"metrics-engine","version":"1.3.1","prds":["15-outcome-measurement","16-predictive-scaling"]}
+# {"status":"ok","service":"metrics-engine","version":"1.3.2","prds":["15-outcome-measurement","16-predictive-scaling"]}
 ```
 
 > **Note on `SQLITE_PATH`:** when it is not set, the service uses
