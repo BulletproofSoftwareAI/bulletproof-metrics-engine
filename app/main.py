@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from . import __version__, api_auth, backfill, db, ingest, reports, retention
+from . import __version__, api_auth, backfill, db, health_v1, ingest, reports, retention
 from .collectors import outcome, prediction
 from .config import Config, ensure_dirs
 from .hmac_auth import verify_signed_request
@@ -73,6 +73,14 @@ class TaskEventIn(BaseModel):
 
 _SYNC_LOCK = threading.Lock()
 
+# What GET /health reports, kept in process so /health never touches SQLite or the network
+# (NB-01/NB-02). Written by lifespan and the background loops.
+_HEALTH: dict[str, Any] = {
+    "store_ready": False,      # db.init() finished
+    "store_error": None,       # class name of the last SQLite error in a background loop
+    "router_last": None,       # None (no pull yet), "ok", or the class name of the last failure
+}
+
 
 def _sync_locked() -> int:
     """Run one event-router sync; the loop and POST /api/sync never overlap."""
@@ -96,6 +104,8 @@ async def _ingest_loop() -> None:
     while True:
         try:
             count = await asyncio.to_thread(_sync_locked)
+            _HEALTH["router_last"] = "ok"
+            _HEALTH["store_error"] = None
             if failures:
                 print("[ingest] event-router reachable again")
             failures = 0
@@ -103,11 +113,16 @@ async def _ingest_loop() -> None:
                 print(f"[ingest] pulled {count} events from event-router")
         except ingest.RouterUnavailable as exc:
             failures += 1
+            _HEALTH["router_last"] = type(exc).__name__
             if exc.ingested:
                 print(f"[ingest] pulled {exc.ingested} events from event-router before the error")
             print(f"[ingest] {exc}; next try in {ingest.next_sync_delay(failures):.0f}s")
         except Exception as exc:  # noqa: BLE001
             failures += 1
+            if isinstance(exc, sqlite3.Error):
+                _HEALTH["store_error"] = type(exc).__name__
+            else:
+                _HEALTH["router_last"] = type(exc).__name__
             print(f"[ingest] error: {exc}; next try in {ingest.next_sync_delay(failures):.0f}s")
         await asyncio.sleep(ingest.next_sync_delay(failures))
 
@@ -154,6 +169,7 @@ async def _prewarm_loop() -> None:
 async def lifespan(app: FastAPI):
     ensure_dirs()
     db.init()
+    _HEALTH["store_ready"] = True
     ingest_task = asyncio.create_task(_ingest_loop())
     retention_task = asyncio.create_task(_retention_loop())
     prewarm_task = asyncio.create_task(_prewarm_loop())
@@ -214,13 +230,32 @@ async def _api_gate(request: Request, call_next):
 # --- Health & dashboard ---
 
 @app.get("/health")
-async def health() -> dict[str, Any]:
-    return {
-        "status": "ok",
+async def health() -> JSONResponse:
+    """health/v1 (app/health_v1.py) from in-process state only: no SQLite, no network.
+    The store is required; the event-router pull is optional. Older fields are kept."""
+    checks = []
+    if not _HEALTH["store_ready"]:
+        checks.append(health_v1.check("store", "down", "not initialised"))
+    elif _HEALTH["store_error"]:
+        checks.append(health_v1.check("store", "down", _HEALTH["store_error"]))
+    else:
+        checks.append(health_v1.check("store", "ok", "initialised"))
+    token_set = bool(os.environ.get("EVENT_ROUTER_TOKEN", "").strip()
+                     or os.environ.get("EVENT_ROUTER_TOKEN_FILE", "").strip())
+    last = _HEALTH["router_last"]
+    if not (Config.EVENT_ROUTER_URL or "").strip() or not token_set:
+        checks.append(health_v1.check("event_router", "off", "pull ingest not configured"))
+    elif last is None:
+        checks.append(health_v1.check("event_router", "ok", "first pull pending"))
+    elif last == "ok":
+        checks.append(health_v1.check("event_router", "ok", "last pull ok"))
+    else:
+        checks.append(health_v1.check("event_router", "degraded", f"last pull failed ({last})"))
+    body, code = health_v1.document("metrics-engine", __version__, checks, extra={
         "service": "metrics-engine",
-        "version": __version__,
         "prds": ["15-outcome-measurement", "16-predictive-scaling"],
-    }
+    })
+    return JSONResponse(body, status_code=code, headers=health_v1.HEADERS)
 
 
 @app.get("/", response_class=HTMLResponse)

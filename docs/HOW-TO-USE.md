@@ -88,7 +88,7 @@ optional. Numbers are validated as the backfill endpoint does: `duration_ms`,
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/health` | Liveness. Returns `{"status":"ok","service":"metrics-engine",...}`. |
+| `GET` | `/health` | Public health in the suite's [health/v1](https://github.com/BulletproofSoftwareAI/bulletproof-marketplace/blob/main/contracts/health-v1.md) shape: `contract`, `name`, `version`, `status` (`ok`/`degraded`/`down`) and `checks`: `store` (required; `down` and HTTP 503 when the database is not initialised or a background write failed) and `event_router` (optional; `off` unless `EVENT_ROUTER_URL` and a router token are set, `degraded` with the error class after a failed pull). Read from in-process state only. The older `service` and `prds` fields are kept. |
 | `GET` | `/` | HTML dashboard (Chart.js). |
 | `GET` | `/api/dashboard` | Combined JSON: 7-day outcomes + predictions + refresh interval. |
 

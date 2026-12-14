@@ -4,6 +4,20 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 [Semantic Versioning](https://semver.org/). The single version source is
 `app/__init__.py` (`__version__`); FastAPI metadata and `GET /health` read it.
 
+## Unreleased
+
+### Added
+- **`GET /health` speaks health/v1** (bulletproof-marketplace `contracts/health-v1.md`):
+  `contract`, `name`, `status` (`ok`/`degraded`/`down`) and `checks`: `store` (required) and
+  `event_router` (optional: `off` unless a router URL and token are configured, `degraded`
+  after a failed pull, never `down`). Built from in-process state, so it still never touches
+  SQLite or the network. The older `service` and `prds` fields are kept.
+  `tests/test_health_v1.py` covers the contract's conformance list.
+
+### Changed
+- **`GET /health` answers 503 while the database is not initialised, or after a background
+  SQLite write failed until the next one succeeds.** It used to answer 200 regardless.
+
 ## 1.3.2 — 2026-12-11 events/v1 consumer contract test
 
 ### Added
