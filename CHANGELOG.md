@@ -18,6 +18,13 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 - **`GET /health` answers 503 while the database is not initialised, or after a background
   SQLite write failed until the next one succeeds.** It used to answer 200 regardless.
 
+### Fixed
+- **`tests/test_health_v1.py` no longer races the background ingest loop.** The tests injected
+  `_HEALTH` state while the real loop's first pass could still write `router_last="ok"` and
+  `store_error=None` over it, so they failed at random (main CI run 50157217390). Their client
+  now starts an idle ingest loop; a regression test holds a sync across the injection, and a
+  separate test runs the real loop end to end. Test-only; no service change.
+
 ## 1.3.2 — 2026-12-11 events/v1 consumer contract test
 
 ### Added

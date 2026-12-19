@@ -7,7 +7,11 @@ reads in-process state only (NB-01/NB-02 in test_nonblocking.py time it).
 """
 from __future__ import annotations
 
+import asyncio
 import re
+import threading
+import time
+from contextlib import contextmanager
 
 import pytest
 from fastapi.testclient import TestClient
@@ -44,9 +48,30 @@ def assert_health_v1(body: dict, code: int, name: str) -> None:
 
 
 
+async def _idle_ingest_loop() -> None:
+    """Stands in for the background ingest loop: never syncs, never writes _HEALTH."""
+    await asyncio.Event().wait()
+
+
+@contextmanager
+def health_client(monkeypatch):
+    """A TestClient whose lifespan starts no ingest loop.
+
+    These tests inject _HEALTH and read it back through /health. The real loop's first pass
+    (sync_from_router() returns 0 with the router off) writes router_last="ok" and
+    store_error=None from the event loop at a moment the test does not control, so it could
+    land after the injection and before the GET: the 2026-12-17 main CI failure
+    (run 50157217390). Here /health must report exactly what the test set; the real loop's
+    writes are covered by test_the_real_ingest_loop_feeds_health below.
+    """
+    monkeypatch.setattr(app_main, "_ingest_loop", _idle_ingest_loop)
+    with TestClient(app, headers=API_HEADERS) as c:
+        yield c
+
+
 @pytest.fixture()
 def client(metrics_env, monkeypatch):
-    with TestClient(app, headers=API_HEADERS) as c:
+    with health_client(monkeypatch) as c:
         yield c
 
 
@@ -123,3 +148,52 @@ def test_conformance_helper_rejects_a_leaky_detail():
             "checks": [{"name": "store", "status": "ok", "detail": "/data/metrics.sqlite"}]}
     with pytest.raises(AssertionError):
         assert_health_v1(body, 200, "metrics-engine")
+
+
+def test_injected_state_survives_a_background_sync(metrics_env, monkeypatch):
+    """Regression for the 2026-12-17 race. A sync that finishes after the test injects
+    _HEALTH must not reach /health. With the real loop in health_client this fails every
+    time: the held sync returns 0 after the injection and the loop writes "ok"/None."""
+    called, release = threading.Event(), threading.Event()
+
+    def held_sync() -> int:
+        called.set()
+        release.wait(timeout=5)
+        return 0
+
+    monkeypatch.setattr(app_main.ingest, "sync_from_router", held_sync)
+    monkeypatch.setattr(Config, "EVENT_ROUTER_URL", "http://router.invalid:8085")
+    monkeypatch.setenv("EVENT_ROUTER_TOKEN", STUB_TOKEN)
+    with health_client(monkeypatch) as c:
+        called.wait(timeout=1)  # the real loop would be inside the sync by now
+        monkeypatch.setitem(app_main._HEALTH, "router_last", "RouterAuthError")
+        monkeypatch.setitem(app_main._HEALTH, "store_error", "OperationalError")
+        release.set()
+        time.sleep(0.2)  # room for a finished sync to write back
+        r, body = get(c)
+    assert by_name(body)["store"]["detail"] == "OperationalError"
+    assert by_name(body)["event_router"]["detail"] == "last pull failed (RouterAuthError)"
+    assert r.status_code == 503
+    assert not called.is_set(), "health_client started the real ingest loop"
+
+
+def test_the_real_ingest_loop_feeds_health(metrics_env, monkeypatch):
+    """End to end with the real loop: a refused pull shows as event_router degraded."""
+    def refused() -> int:
+        raise app_main.ingest.RouterAuthError("event-router refused the token")
+
+    monkeypatch.setattr(app_main.ingest, "sync_from_router", refused)
+    monkeypatch.setattr(Config, "EVENT_ROUTER_URL", "http://router.invalid:8085")
+    monkeypatch.setenv("EVENT_ROUTER_TOKEN", STUB_TOKEN)
+    monkeypatch.setitem(app_main._HEALTH, "router_last", None)
+    with TestClient(app, headers=API_HEADERS) as c:
+        deadline = time.monotonic() + 5
+        while True:
+            r, body = get(c)
+            router = by_name(body)["event_router"]
+            if router["status"] != "ok" or time.monotonic() > deadline:
+                break
+            time.sleep(0.02)
+    assert_health_v1(body, r.status_code, "metrics-engine")
+    assert router == {"name": "event_router", "status": "degraded",
+                      "detail": "last pull failed (RouterAuthError)"}
