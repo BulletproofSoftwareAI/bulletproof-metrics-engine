@@ -23,14 +23,15 @@ of them breaks.
   (with HTTP 200). Now it is the worst check: `ok`; `degraded` (HTTP 200) when pull ingest is
   configured (`EVENT_ROUTER_URL` and a router token set) and the last pull from event-router
   failed, until a pull succeeds; `down` (HTTP 503) when the store check is down, that is while
-  the database is not initialised, or after a background SQLite write failed until the next one
-  succeeds. An unconfigured router is `off` and never lowers the status. A monitor that checks
-  for `"status":"ok"` (or for HTTP 200) will alert in those states. Adopting health/v1 needed
+  the database is not initialised, or after a SQLite error during pull ingest until the next
+  pull succeeds. An unconfigured router is `off` and never lowers the status. A monitor that
+  checks for `"status":"ok"` will alert in those states (one that checks only for HTTP 200
+  alerts on `down` alone). Adopting health/v1 needed
   no v2 of the contract (bulletproof-marketplace `contracts/health-v1.md`), and the
   bulletproofsoftware installer's check treats only `ok` as healthy. The `service` field is
   kept, as are `version` and `prds`.
-- **`GET /health` answers 503 while the database is not initialised, or after a background
-  SQLite write failed until the next one succeeds.** It used to answer 200 regardless.
+- **`GET /health` answers 503 while the database is not initialised, or after a SQLite error
+  during pull ingest until the next pull succeeds.** It used to answer 200 regardless.
 
 ### Tests
 - `tests/test_health_v1.py`: the client fixture idles the ingest loop, so the loop's first pull
