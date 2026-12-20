@@ -7,6 +7,7 @@ reads in-process state only (NB-01/NB-02 in test_nonblocking.py time it).
 """
 from __future__ import annotations
 
+import asyncio
 import re
 
 import pytest
@@ -44,8 +45,18 @@ def assert_health_v1(body: dict, code: int, name: str) -> None:
 
 
 
+async def _idle_ingest_loop() -> None:
+    # Waits until the lifespan cancels it at shutdown, and never pulls.
+    await asyncio.Event().wait()
+
+
 @pytest.fixture()
 def client(metrics_env, monkeypatch):
+    # These tests set app_main._HEALTH themselves. The real ingest loop starts with the
+    # lifespan and its first pull finishes in a worker thread at some later moment, then
+    # writes router_last = "ok" and store_error = None over what the test set (CI saw
+    # "last pull ok" where a test had set RouterUnavailable). Swap in a loop that never pulls.
+    monkeypatch.setattr(app_main, "_ingest_loop", _idle_ingest_loop)
     with TestClient(app, headers=API_HEADERS) as c:
         yield c
 
