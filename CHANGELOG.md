@@ -4,7 +4,11 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 [Semantic Versioning](https://semver.org/). The single version source is
 `app/__init__.py` (`__version__`); FastAPI metadata and `GET /health` read it.
 
-## Unreleased
+## 1.4.0 — 2026-12-20 GET /health speaks health/v1
+
+A minor bump (1.3.2 to 1.4.0): `GET /health` gains the health/v1 fields and can now answer
+`degraded` or `down` (HTTP 503), a new public behaviour; the older fields stay, so no reader
+of them breaks.
 
 ### Added
 - **`GET /health` speaks health/v1** (bulletproof-marketplace `contracts/health-v1.md`):
@@ -15,8 +19,35 @@ All notable changes to bulletproof-metrics-engine. Versions follow
   `tests/test_health_v1.py` covers the contract's conformance list.
 
 ### Changed
-- **`GET /health` answers 503 while the database is not initialised, or after a background
-  SQLite write failed until the next one succeeds.** It used to answer 200 regardless.
+- **`status` in `GET /health` now follows health/v1.** Up to 1.3.2 it was always `"ok"`
+  (with HTTP 200). Now it is the worst check: `ok`; `degraded` (HTTP 200) when pull ingest is
+  configured (`EVENT_ROUTER_URL` and a router token set) and the last pull from event-router
+  failed, until a pull succeeds; `down` (HTTP 503) when the store check is down, that is while
+  the database is not initialised, or after a SQLite error during pull ingest until the next
+  pull succeeds. An unconfigured router is `off` and never lowers the status. A monitor that
+  checks for `"status":"ok"` will alert in those states (one that checks only for HTTP 200
+  alerts on `down` alone). Adopting health/v1 needed
+  no v2 of the contract (bulletproof-marketplace `contracts/health-v1.md`), and the
+  bulletproofsoftware installer's check treats only `ok` as healthy. The `service` field is
+  kept, as are `version` and `prds`.
+- **`GET /health` answers 503 while the database is not initialised, or after a SQLite error
+  during pull ingest until the next pull succeeds.** It used to answer 200 regardless.
+
+### Tests
+- `tests/test_health_v1.py`: the client fixture idles the ingest loop, so the loop's first pull
+  can no longer overwrite the health state a test has set (it raced on CI) (#22). No app change.
+
+### CI
+- Pull requests that change only docs or media (`docs/`, `media/`, `*.md`, `.gitignore`,
+  `LICENSE`) skip the build and test jobs; every other pull request, push and API error runs
+  them as before (#20).
+
+### Documentation
+- `compose.yaml` pulls the released 1.3.2 image by digest, from the organisation's GHCR
+  namespace, and the README's compose quick-start `/health` example says 1.3.2 (#17).
+- README infographic regenerated (#19).
+- `docs/HOW-TO-USE.md` describes the health/v1 `/health` answer (#18); `docs/INSTALL.md`'s
+  `/health` example shows the 1.4.0 health/v1 response.
 
 ## 1.3.2 — 2026-12-11 events/v1 consumer contract test
 
