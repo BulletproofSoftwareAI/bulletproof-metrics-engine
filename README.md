@@ -36,7 +36,7 @@ cd bulletproof-metrics-engine
 printf 'METRICS_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
 docker compose up -d   # pulls the published image (pinned by digest in compose.yaml)
 curl -s http://127.0.0.1:8086/health
-# {"status":"ok","service":"metrics-engine","version":"1.3.2",...}
+# {"status":"ok","service":"metrics-engine","version":"1.4.0",...}
 ```
 
 Push one task's lifecycle (a dispatch, then a completion, joined by
@@ -173,12 +173,12 @@ applied: metrics use the `cost_cents` carried on each event (see
 
 [bulletproofsoftware](https://github.com/BulletproofSoftwareAI/bulletproofsoftware) runs
 the Bulletproof tools as one Docker Compose stack.
-[Bulletproof suite v1.0.0](https://github.com/BulletproofSoftwareAI/bulletproofsoftware/releases/tag/v1.0.0),
-released 2026-11-28, records:
+[Bulletproof suite v1.0.7](https://github.com/BulletproofSoftwareAI/bulletproofsoftware/releases/tag/v1.0.7)
+records:
 
-- **Pinned release.** `components.lock` pins this repo at tag `v1.3.0`, commit
-  `a29de4df08d8a060b84b420ddcfdba56b9165db1`, for the `python-services` image. `v1.3.1`
-  (the standalone compose install) is not in that release.
+- **Pinned release.** `components.lock` pins this repo at tag `v1.3.1`, commit
+  `a91adeda3a105ee33f15d68281a3727917f777f2`, for the `python-services` image. `v1.3.2`
+  and later are not in that release.
 - **How it is built there.** `build/components/metrics-engine.sh` installs the app under
   `/opt/bp/metrics-engine` in a venv filled from a hash-pinned requirements file, and
   checks that the app imports with the stack's settings.
@@ -211,9 +211,10 @@ released 2026-11-28, records:
 ## Media
 
 A system-overview media set (generated with NotebookLM) lives in [`media/`](media/):
-a slide deck, an explainer video, and a briefing document. With the overview
-infographic embedded above (in [`docs/media/`](docs/media/)), it describes 1.3.0 as
+a slide deck, an explainer video, and a briefing document. It describes 1.3.0 as
 shipped in Bulletproof suite v1.0.0 (2026-11-28); `docs/` describes the current release.
+The overview infographic embedded above (in [`docs/media/`](docs/media/)) was regenerated
+on 2026-12-17.
 
 ## License
 
