@@ -37,7 +37,7 @@ These are plain statistics from past events, not machine learning.
 
 ## What is new in 1.4.0
 
-`GET /health` uses the suite's common format, `health/v1`. It says `degraded` after a failed pull from event-router, and `down` with HTTP 503 when the database has a problem. Before, it always said `ok`, so check your monitoring rules.
+`GET /health` uses the suite's common format, `health/v1`. It says `degraded` after a failed pull from event-router, and `down` with HTTP 503 while the database is not initialized or after a database error during such a pull, until the next pull succeeds. Other database errors do not change it. Before, it always said `ok`, so check your monitoring rules.
 
 ## Install
 
