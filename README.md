@@ -173,7 +173,7 @@ applied: metrics use the `cost_cents` carried on each event (see
 
 [bulletproofsoftware](https://github.com/BulletproofSoftwareAI/bulletproofsoftware) runs
 the Bulletproof tools as one Docker Compose stack.
-[Bulletproof suite v1.0.7](https://github.com/BulletproofSoftwareAI/bulletproofsoftware/releases/tag/v1.0.7)
+[Bulletproof suite v1.1.0](https://github.com/BulletproofSoftwareAI/bulletproofsoftware/releases/tag/v1.1.0)
 records:
 
 - **Pinned release.** `components.lock` pins this repo at tag `v1.3.1`, commit
@@ -185,7 +185,7 @@ records:
 - **How it runs there.** It has its own container, `bulletproofsoftware-metrics-engine` by
   default, from the `python-services` image. The service listens on `127.0.0.1:8086`
   inside it and is reached only through that container's relay on port 8180, by the front
-  door and the home app (its light and the System view). Its SQLite store is on the
+  door and the home app (its light and the Services view of the Stack page). Its SQLite store is on the
   `metrics-engine-data` volume, and it pulls the routing log from the stack's event-router.
 - **API access there.** The front door routes `/api/metrics-engine/*` to this service
   only for a signed-in admin, and this service's own `METRICS_API_TOKEN` still applies.
