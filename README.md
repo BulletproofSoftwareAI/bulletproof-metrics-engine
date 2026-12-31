@@ -210,9 +210,9 @@ records:
 
 ## Media
 
-A system-overview media set (generated with NotebookLM) lives in [`media/`](media/):
-a slide deck, an explainer video, and a briefing document. It describes 1.3.0 as
-shipped in Bulletproof suite v1.0.0 (2026-11-28); `docs/` describes the current release.
+A system-overview media set lives in [`media/`](media/):
+a slide deck, an explainer video, and a briefing document. The deck and
+briefing describe 1.4.0, the video still describes 1.3.0; `docs/` describes the current release.
 The overview infographic embedded above (in [`docs/media/`](docs/media/)) was regenerated
 on 2026-12-17.
 

@@ -4,6 +4,12 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 [Semantic Versioning](https://semver.org/). The single version source is
 `app/__init__.py` (`__version__`); FastAPI metadata and `GET /health` read it.
 
+## Unreleased
+
+### Changed
+
+- **New briefing and slide deck.** They describe 1.4.0 (before: 1.3.0). The video is still the one for 1.3.0.
+
 ## 1.4.0 — 2026-12-20 GET /health speaks health/v1
 
 A minor bump (1.3.2 to 1.4.0): `GET /health` gains the health/v1 fields and can now answer
