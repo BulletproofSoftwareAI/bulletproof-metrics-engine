@@ -32,6 +32,7 @@ PROTECTED_GETS = [
     "/api/reports",
     "/api/dashboard",
     "/api/cost-events",
+    "/api/rollups",
     "/docs",
     "/openapi.json",
 ]

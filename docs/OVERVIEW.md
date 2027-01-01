@@ -55,9 +55,8 @@ tables are:
 | Table | Purpose |
 |-------|---------|
 | `task_events` | Granular task lifecycle events (90-day retention by default). |
-| `metric_rollups` | Daily dispatch/complete/cost totals added when granular events are purged (indefinite retention; no API reads it yet). |
+| `metric_rollups` | Daily dispatch/complete/cost totals added when granular events are purged (indefinite retention; read it with `GET /api/rollups`). |
 | `forecasts` | Cost forecasts (p25/p50/p75/p95 + confidence): at most one row per horizon per hour, purged after `GRANULAR_RETENTION_DAYS`. |
-| `prewarm_runs` | Reserved: in the schema but never written. |
 | `prediction_quality` | Reserved for forecast-vs-actual error samples; read by `/api/predictions/mape`, never written. |
 | `digest_reports` | Weekly outcome-digest report bodies + artifact paths. |
 | `sync_state` | Last-seen event-router cursor (makes pull ingestion idempotent). |

@@ -70,16 +70,6 @@ CREATE TABLE IF NOT EXISTS forecasts (
 
 CREATE INDEX IF NOT EXISTS idx_forecasts_metric ON forecasts(metric, forecast_for);
 
--- Cache pre-warm runs: reserved, not written (targets are computed on demand)
-CREATE TABLE IF NOT EXISTS prewarm_runs (
-    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    started_at TEXT NOT NULL,
-    completed_at TEXT,
-    targets_json TEXT NOT NULL,
-    success_count INTEGER NOT NULL DEFAULT 0,
-    failure_count INTEGER NOT NULL DEFAULT 0
-);
-
 -- MAPE quality samples: read by /api/predictions/mape, not written yet
 CREATE TABLE IF NOT EXISTS prediction_quality (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -136,6 +126,27 @@ def transaction(path: str | None = None) -> Iterator[sqlite3.Connection]:
         raise
     finally:
         conn.close()
+
+
+def daily_rollups(metric: str | None = None, start: str | None = None, end: str | None = None,
+                  limit: int = 1000, offset: int = 0) -> list[dict]:
+    """Daily totals of purged events, newest day first. ``start`` and ``end`` are
+    days (YYYY-MM-DD), both included."""
+    with closing(connect()) as conn:
+        rows = conn.execute(
+            """
+            SELECT metric, bucket_start AS day, agent_id, tier, value, sample_count
+            FROM metric_rollups
+            WHERE period = 'day'
+              AND (:metric IS NULL OR metric = :metric)
+              AND (:start IS NULL OR bucket_start >= :start)
+              AND (:end IS NULL OR bucket_start <= :end)
+            ORDER BY bucket_start DESC, metric, agent_id, tier
+            LIMIT :limit OFFSET :offset
+            """,
+            {"metric": metric, "start": start, "end": end, "limit": limit, "offset": offset},
+        ).fetchall()
+        return [dict(r) for r in rows]
 
 
 def recent_cost_events(limit: int = 25) -> list[dict]:

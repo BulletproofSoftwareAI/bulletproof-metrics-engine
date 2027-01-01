@@ -125,6 +125,23 @@ curl -s 'http://localhost:8086/api/outcomes?period=7d'   # returns all 8 keyed b
 With no matching events, metrics return neutral values (`0.0`, `null` durations,
 empty series) rather than errors.
 
+## Daily totals of purged events
+
+```bash
+curl -s 'http://localhost:8086/api/rollups?metric=task_dispatches_daily&start=2026-01-01&end=2026-01-31'
+# {"rollups":[{"metric":"task_dispatches_daily","day":"2026-01-31","agent_id":"builder","tier":"STANDARD","value":12.0,"sample_count":12}, ...]}
+```
+
+Before events older than `GRANULAR_RETENTION_DAYS` are deleted, their totals are added per
+day (UTC), agent and tier. This route reads those totals, newest day first. Events
+that are still stored are not in it, so the newest day it shows can be incomplete.
+
+| Parameter | Meaning |
+|-----------|---------|
+| `metric` | `task_dispatches_daily`, `task_completes_daily` or `task_cost_cents_daily`. Default: all three. |
+| `start`, `end` | First and last day, `YYYY-MM-DD`, both included. |
+| `limit`, `offset` | 1–5000 rows (default 1000), and how many to skip. |
+
 ## Predictions
 
 All forecasts are **statistical only** (empirical quantiles / averages) — there is
