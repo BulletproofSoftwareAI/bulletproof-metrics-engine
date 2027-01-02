@@ -15,7 +15,7 @@
 services:
   metrics-engine:
     # The published release image, pinned by digest (built from this repo's release tag).
-    image: ghcr.io/bulletproofsoftwareai/bulletproof-metrics-engine:1.4.0@sha256:9aed09cbe4b3af192edf11277d084d64eefbef45121d930f9dbc273ba1afa13f
+    image: ghcr.io/bulletproofsoftwareai/bulletproof-metrics-engine:1.5.0@sha256:56a9d91ec6d1c347324a7dac1e20203d5671d64afa5ddb06185637494f0fcade
     restart: unless-stopped
     ports:
       - "127.0.0.1:${METRICS_PORT:-8086}:8086"

@@ -21,6 +21,11 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 - **Events from event-router are stored with their time in UTC**, as pushed events already were. A time with another offset was compared as
   text and could land in the wrong period. Stored events are not changed.
 - **The colour of the accuracy card follows `MAPE_DEGRADATION_THRESHOLD_PCT`** (yellow from half of it) instead of a fixed 40.
+- **`compose.yaml` starts the 1.5.0 image**; in the 1.5.0 tag it still starts 1.4.0, which has no `GET /api/rollups`. An existing
+  Compose install: take the new file and run `docker compose up -d`. The data volume stays.
+- **Each release attaches a compose file that starts exactly that release**,
+  `bulletproof-metrics-engine-docker-compose.yml`, pinned by digest and listed in the checksum file. The `compose.yaml` inside
+  a tag names the release before it. See docs/INSTALL.md. Nothing to do for an existing install.
 
 ## 1.5.0 — 2027-01-01 Daily totals can be read
 
