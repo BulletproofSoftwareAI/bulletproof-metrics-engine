@@ -86,6 +86,21 @@ The metrics database lives in the named volume `metrics-data`. Set
 plus `EVENT_ROUTER_TOKEN` to add pull ingest from event-router. The README's
 Quick start shows a working `POST /api/events/ingest` example.
 
+The `compose.yaml` inside a release tag names the image of the release before it, because an image
+digest exists only after the release. Every release after 1.5.0 therefore attaches
+`bulletproof-metrics-engine-docker-compose.yml`: the same file, set to exactly that release's
+image. To install one release, check out its tag and put that file in place of `compose.yaml`:
+
+```bash
+v=X.Y.Z   # the release, newer than 1.5.0
+base=https://github.com/BulletproofSoftwareAI/bulletproof-metrics-engine/releases/download/v$v
+curl -fsSLO "$base/bulletproof-metrics-engine-docker-compose.yml"
+curl -fsSLO "$base/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS &&   # macOS: shasum -a 256 -c --ignore-missing
+  mv bulletproof-metrics-engine-docker-compose.yml compose.yaml &&
+  docker compose up -d
+```
+
 ## Option C — Docker, with a containerised event-router
 
 The router network is not created by anything else; create it once first:

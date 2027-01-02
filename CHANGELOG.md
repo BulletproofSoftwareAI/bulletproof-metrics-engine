@@ -6,6 +6,14 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 
 ## Unreleased
 
+### Changed
+
+- **`compose.yaml` starts the 1.5.0 image**; in the 1.5.0 tag it still starts 1.4.0, which has no `GET /api/rollups`. An existing
+  Compose install: take the new file and run `docker compose up -d`. The data volume stays.
+- **Each release attaches a compose file that starts exactly that release**,
+  `bulletproof-metrics-engine-docker-compose.yml`, pinned by digest and listed in the checksum file. The `compose.yaml` inside
+  a tag names the release before it. See docs/INSTALL.md. Nothing to do for an existing install.
+
 ## 1.5.0 — 2027-01-01 Daily totals can be read
 
 A minor bump: one new read route. Two things that never had an effect are gone. No dependency change.
