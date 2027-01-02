@@ -31,8 +31,9 @@ A minor bump: a new field in the cost forecasts, one new query parameter and one
 - **The `compose.yaml` in the repository still starts 1.5.0.** The file attached to the release starts 1.6.0.
 - **Check your callers and limits:** `start` and `end` of `GET /api/rollups` must be `YYYY-MM-DD`; remove `PRICING_*` settings that the log
   names; a container memory limit needs room for the hourly pass (about 375 MB with a million cost events).
-- **To go back to 1.5.0**, start the `compose.yaml` of the 1.6.0 tag, which names the 1.5.0 image. 1.5.0 ignores the new column, and scores
-  that exist stay as they are:
+- **To go back to 1.5.0**, start the `compose.yaml` of the 1.6.0 tag, which names the 1.5.0 image. 1.5.0 ignores the new column. Scores
+  that exist stay stored, but 1.5.0 counts a period without cost as 0% error, so its average error can be lower than the one
+  1.6.0 shows. For an install from source: `git checkout v1.5.0`, then restart the service or build the image again. For Compose:
 
   ```bash
   curl -fsSLO https://raw.githubusercontent.com/BulletproofSoftwareAI/bulletproof-metrics-engine/v1.6.0/compose.yaml &&

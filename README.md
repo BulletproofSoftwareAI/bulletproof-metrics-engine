@@ -37,7 +37,7 @@ cd bulletproof-metrics-engine
 printf 'METRICS_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
 docker compose up -d   # pulls the published image (pinned by digest in compose.yaml)
 curl -s http://127.0.0.1:8086/health
-# {"status":"ok","service":"metrics-engine","version":"1.6.0",...}
+# {"status":"ok","service":"metrics-engine","version":"1.5.0",...}
 ```
 
 `version` is the release that `compose.yaml` names. In a release tag that is the release before it;
