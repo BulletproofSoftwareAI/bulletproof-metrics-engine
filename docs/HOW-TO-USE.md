@@ -139,7 +139,7 @@ that are still stored are not in it, so the newest day it shows can be incomplet
 | Parameter | Meaning |
 |-----------|---------|
 | `metric` | `task_dispatches_daily`, `task_completes_daily` or `task_cost_cents_daily`. Default: all three. |
-| `start`, `end` | First and last day, `YYYY-MM-DD`, both included. |
+| `start`, `end` | First and last day, `YYYY-MM-DD`, both included. Any other form, such as a Unix timestamp, is a 422. |
 | `limit`, `offset` | 1–5000 rows (default 1000), and how many to skip. |
 
 ## Predictions
@@ -155,7 +155,7 @@ no ML model.
 | `GET` | `/api/predictions/demand/hourly` | Avg dispatches per hour-of-day. |
 | `GET` | `/api/predictions/demand/weekly` | Avg dispatches per day-of-week. |
 | `GET` | `/api/predictions/prewarm` | High-frequency agents to pre-warm. |
-| `GET` | `/api/predictions/mape?metric=cost` | Not implemented end to end: always reports no samples (see below). |
+| `GET` | `/api/predictions/mape?horizon=24h` | How far past cost forecasts were off (see below). Without `horizon`: all horizons. |
 
 **Cost forecast** buckets historical `cost_cents` into hourly totals over a
 horizon-dependent lookback (24h→7d, 7d→30d, 30d→90d), takes empirical
@@ -179,11 +179,23 @@ Below the minimum it returns `{"active": false, "tasks_completed": N, "min_requi
 **Cache pre-warm** returns agents with more than 5 calls in the last 7 days, most
 frequent first, plus the scheduled UTC hour.
 
-**MAPE — not implemented.** The endpoint averages `abs_pct_error` samples from the
-`prediction_quality` table and would flag `degraded: true` above
-`MAPE_DEGRADATION_THRESHOLD_PCT` (default 40%), but no code writes that table, so it
-always returns `{"mape_pct": null, "samples": 0, "degraded": false}` and the
-dashboard card shows "—". Forecast accuracy is not monitored.
+**Forecast accuracy (MAPE).** One hour after the period of a stored cost forecast has
+ended, the next retention pass compares its p50 with the cost recorded in that period.
+The result is the mean absolute percentage error of the last 100 comparisons, for all
+horizons together or for one `horizon`. Each cost forecast carries the value of its own
+horizon as `accuracy`. A score can change until its period leaves the retention time
+(`GRANULAR_RETENTION_DAYS`): each pass computes it again, so late events and backfilled
+costs count. A period with a very small cost can have a very large percentage and
+dominate the mean.
+
+```json
+{"metric": "cost", "horizon": "24h", "mape_pct": 31.5, "samples": 42, "zero_actual": 3, "degraded": false, "threshold_pct": 40.0}
+```
+
+- `zero_actual`: periods without any cost. A percentage of zero does not exist, so they
+  are counted here and left out of `mape_pct` and `samples`.
+- `degraded`: `mape_pct` is above `MAPE_DEGRADATION_THRESHOLD_PCT` (default 40).
+- `mape_pct` is `null` until the first comparison, for a 24h forecast about a day after it was made.
 
 ## Reports
 

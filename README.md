@@ -19,7 +19,8 @@ scaling. It's a small FastAPI service with a dashboard.
 - **Retain** — keeps granular events for `GRANULAR_RETENTION_DAYS`; before purging,
   it adds daily dispatch/complete/cost totals to `metric_rollups`, served by
   `GET /api/rollups`.
-- **Forecast** — builds hourly/weekly demand curves and 24h/7d/30d cost forecasts.
+- **Forecast** — builds hourly/weekly demand curves and 24h/7d/30d cost forecasts,
+  and compares each ended cost forecast with the actual cost.
 - **Serve** — a `/health` endpoint, JSON metrics APIs, and an HTML dashboard.
 - **Backfill** — optional HMAC-signed `POST /api/backfill/costs` that fills missing
   cost/token data from agent-economics candidates (off until a secret is set;
@@ -38,6 +39,9 @@ docker compose up -d   # pulls the published image (pinned by digest in compose.
 curl -s http://127.0.0.1:8086/health
 # {"status":"ok","service":"metrics-engine","version":"1.5.0",...}
 ```
+
+`version` is the release that `compose.yaml` names. In a release tag that is the release before it;
+[docs/INSTALL.md](docs/INSTALL.md) shows how to start exactly one release.
 
 Push one task's lifecycle (a dispatch, then a completion, joined by
 `correlation_id`) and read the metric back:
@@ -151,16 +155,10 @@ Upgrading from 1.1.x: `EVENT_ROUTER_DB` is gone — see the
 | `BACKFILL_MAX_BODY_BYTES` | `1048576` | Max backfill request body |
 | `BACKFILL_SIGNATURE_MAX_SKEW_SEC` | `300` | Allowed clock skew for backfill signatures |
 | `HISTORY_DAYS_FOR_DEMAND_CURVE` | `30` | History window for the hourly/weekly demand curves (cost forecasts use fixed lookbacks) |
-| `MAPE_DEGRADATION_THRESHOLD_PCT` | `40.0` | Threshold for the `degraded` flag of `/api/predictions/mape` (see Not implemented) |
+| `MAPE_DEGRADATION_THRESHOLD_PCT` | `40.0` | Threshold for the `degraded` flag of the forecast accuracy (`/api/predictions/mape`) |
 | `SESSION_TRAJECTORY_MIN_TASKS` | `3` | Completed tasks a session needs before `/api/predictions/session/{session_id}` projects its trajectory |
 | `CACHE_PREWARM_HOUR` | `6` | UTC hour at which the daily pre-warm job computes the targets and logs their count |
 | `DASHBOARD_REFRESH_SEC` | `30` | Dashboard polling interval, advertised by `GET /api/dashboard` |
-
-## Not implemented
-
-- **Forecast-accuracy (MAPE) monitoring.** `/api/predictions/mape` and the dashboard
-  card read the `prediction_quality` table, but nothing writes it, so they always
-  report no samples (`mape_pct: null`, `degraded: false`). No degradation alert fires.
 
 ## Place in the Bulletproof suite
 

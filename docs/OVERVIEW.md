@@ -9,8 +9,7 @@ service that turns a stream of agent/task lifecycle events into two things:
    time-to-resolution, first-pass rate, rework, quality trend, recovery, context
    efficiency, cost per outcome).
 2. **Predictive scaling** — statistical (no ML) forecasts of demand and cost, plus
-   cache pre-warm targeting. (A forecast-accuracy (MAPE) monitor is not
-   implemented yet; see below.)
+   cache pre-warm targeting and a check of how accurate the cost forecasts were.
 
 It is designed to sit next to
 [bulletproof-event-router](https://github.com/BulletproofSoftwareAI/bulletproof-event-router),
@@ -57,7 +56,7 @@ tables are:
 | `task_events` | Granular task lifecycle events (90-day retention by default). |
 | `metric_rollups` | Daily dispatch/complete/cost totals added when granular events are purged (indefinite retention; read it with `GET /api/rollups`). |
 | `forecasts` | Cost forecasts (p25/p50/p75/p95 + confidence): at most one row per horizon per hour, purged after `GRANULAR_RETENTION_DAYS`. |
-| `prediction_quality` | Reserved for forecast-vs-actual error samples; read by `/api/predictions/mape`, never written. |
+| `prediction_quality` | Forecast, actual cost and error of each ended forecast; read by `/api/predictions/mape`, purged after `GRANULAR_RETENTION_DAYS`. |
 | `digest_reports` | Weekly outcome-digest report bodies + artifact paths. |
 | `sync_state` | Last-seen event-router cursor (makes pull ingestion idempotent). |
 
@@ -106,10 +105,8 @@ machine learning:
 - **Cache pre-warm targets** — the highest-frequency `agent_id`s over the last
   7 days, computed on request (`/api/predictions/prewarm`); a daily job at
   `CACHE_PREWARM_HOUR` computes them and logs how many. Nothing is stored or sent.
-
-**Not implemented:** the MAPE monitor. `/api/predictions/mape` averages
-`prediction_quality` rows, but nothing writes that table, so it always reports
-`mape_pct: null`, `samples: 0`, `degraded: false`.
+- **Forecast accuracy** — each ended cost forecast is compared with the actual
+  cost, again on each retention pass while its events are stored; `/api/predictions/mape` and every cost forecast report the mean error.
 
 ## What this repo is **not**
 
@@ -139,7 +136,7 @@ app/
   retention.py       90-day granular purge + roll-up
   templates/
     dashboard.html   HTML dashboard (Chart.js)
-tests/               pytest suite (conftest.py + 14 test modules; the live
+tests/               pytest suite (conftest.py + 18 test modules; the live
                      router tests need an event-router checkout, see INSTALL.md)
 Dockerfile           python:3.12-slim, runs as non-root appuser
 compose.yaml         standalone install: one container, push ingest, port 8086

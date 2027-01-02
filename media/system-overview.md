@@ -53,6 +53,6 @@ The README also shows how to send a first task and read its metric.
 ## Known limits
 
 - For events from event-router, the quality score only says whether a delivery succeeded.
-- The accuracy check of the forecasts is not implemented: `/api/predictions/mape` reports no value.
+- The forecast accuracy covers only forecasts that somebody requested, and starts about a day after the first one.
 - One shared token; there are no user accounts. Without a token set, the API answers 503.
 - It speaks plain HTTP. Keep it on this computer or behind a TLS proxy.

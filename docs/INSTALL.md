@@ -61,7 +61,7 @@ Then open `http://localhost:8086/#token=<your METRICS_API_TOKEN>` for the dashbo
 
 ```bash
 curl -s http://localhost:8086/health
-# {"service":"metrics-engine","prds":["15-outcome-measurement","16-predictive-scaling"],"contract":"health/v1","name":"metrics-engine","version":"1.5.0","status":"ok","checks":[{"name":"store","status":"ok","detail":"initialised"},{"name":"event_router","status":"off","detail":"pull ingest not configured"}]}
+# {"service":"metrics-engine","prds":["15-outcome-measurement","16-predictive-scaling"],"contract":"health/v1","name":"metrics-engine","version":"1.6.0","status":"ok","checks":[{"name":"store","status":"ok","detail":"initialised"},{"name":"event_router","status":"off","detail":"pull ingest not configured"}]}
 ```
 
 > **Note on `SQLITE_PATH`:** when it is not set, the service uses
@@ -85,6 +85,22 @@ The metrics database lives in the named volume `metrics-data`. Set
 `METRICS_PORT` in `.env` to publish on another host port, and `EVENT_ROUTER_URL`
 plus `EVENT_ROUTER_TOKEN` to add pull ingest from event-router. The README's
 Quick start shows a working `POST /api/events/ingest` example.
+
+The `compose.yaml` inside a release tag names the image of the release before it, because an image
+digest exists only after the release. Every release after 1.5.0 therefore attaches
+`bulletproof-metrics-engine-docker-compose.yml`: the same file, set to exactly that release's
+image. To install one release, check out its tag and put that file in place of `compose.yaml`.
+Set `v` to the release, newer than 1.5.0. On macOS, write `shasum -a 256` for `sha256sum`:
+
+```bash
+v=X.Y.Z
+base=https://github.com/BulletproofSoftwareAI/bulletproof-metrics-engine/releases/download/v$v
+curl -fsSLO "$base/bulletproof-metrics-engine-docker-compose.yml"
+curl -fsSLO "$base/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS &&
+  mv bulletproof-metrics-engine-docker-compose.yml compose.yaml &&
+  docker compose up -d
+```
 
 ## Option C — Docker, with a containerised event-router
 

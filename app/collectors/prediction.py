@@ -6,20 +6,26 @@ Components:
     (after SESSION_TRAJECTORY_MIN_TASKS completed tasks)
   - Cost forecast: 24h/7d/30d horizons with p25/p50/p75/p95 from rolling samples
   - Cache pre-warming: most-frequent agent_id list (computed, not stored)
-  - MAPE reader: reports the mean of prediction_quality rows. Nothing writes that
-    table yet, so it always reports no samples (mape_pct null, degraded false).
+  - Forecast accuracy: score_forecasts() compares each ended cost forecast with the
+    recorded cost; mape_recent() reports the mean error
 """
 
 from __future__ import annotations
 
 import statistics
 import uuid
+from bisect import bisect_right
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from itertools import accumulate
 from typing import Any
 
 from ..config import Config
 from ..db import connect, transaction
+
+HORIZON_HOURS = {"24h": 24, "7d": 24 * 7, "30d": 24 * 30}
+SCORE_DELAY_HOURS = 1     # wait for late events before the first score of a forecast
+MIN_ACTUAL_CENTS = 0.01   # below this a period counts as having no cost
 
 
 def _now() -> datetime:
@@ -80,7 +86,7 @@ def weekly_demand_curve(days: int | None = None) -> dict[str, Any]:
 
 def cost_forecast(horizon: str = "24h") -> dict[str, Any]:
     """Statistical forecast — bootstrap confidence intervals from past samples."""
-    horizon_hours = {"24h": 24, "7d": 24 * 7, "30d": 24 * 30}.get(horizon, 24)
+    horizon_hours = HORIZON_HOURS.get(horizon, 24)
     lookback_days = {"24h": 7, "7d": 30, "30d": 90}.get(horizon, 7)
     cutoff = _now() - timedelta(days=lookback_days)
 
@@ -99,7 +105,8 @@ def cost_forecast(horizon: str = "24h") -> dict[str, Any]:
     hourly_costs = [r["cost"] for r in rows]
     if len(hourly_costs) < 2:
         return {"metric": "cost_forecast", "horizon": horizon, "p50": 0.0,
-                "samples": len(hourly_costs), "method": "insufficient_data"}
+                "samples": len(hourly_costs), "method": "insufficient_data",
+                "accuracy": mape_recent("cost", horizon=horizon)}
 
     hourly_costs.sort()
     p25 = hourly_costs[int(len(hourly_costs) * 0.25)]
@@ -162,6 +169,7 @@ def cost_forecast(horizon: str = "24h") -> dict[str, Any]:
                 (forecast_id, horizon, *values),
             )
     forecast["forecast_id"] = forecast_id
+    forecast["accuracy"] = mape_recent("cost", horizon=horizon)
     return forecast
 
 
@@ -218,30 +226,98 @@ def cache_prewarm_targets() -> dict[str, Any]:
     return {"metric": "cache_prewarm_targets", "targets": targets, "scheduled_hour_utc": Config.CACHE_PREWARM_HOUR}
 
 
-def mape_recent(metric: str = "cost", limit: int = 100) -> dict[str, Any]:
-    """Mean of the recent prediction_quality errors.
+def score_forecasts() -> int:
+    """Compare stored cost forecasts whose period has ended with the cost recorded in it.
 
-    Not implemented end to end: no code writes prediction_quality, so this
-    returns ``mape_pct: None, samples: 0, degraded: False`` until a scorer exists.
+    A forecast is first scored SCORE_DELAY_HOURS after its period ended. Every later
+    pass computes the actual cost again and corrects the forecast's one sample, so
+    events that arrive late and costs filled in by the backfill count. Once the
+    granular events no longer cover the whole period, the last score stays. The
+    forecast value is the p50 (stored per hour) times the hours of the horizon.
+    Returns the number of samples added or changed.
+    """
+    now = _now()
+    ended_before = (now - timedelta(hours=SCORE_DELAY_HOURS)).isoformat()
+    covered_from = (now - timedelta(days=Config.GRANULAR_RETENTION_DAYS)).isoformat()
+    with closing(connect()) as conn:
+        due = conn.execute(
+            """
+            SELECT f.forecast_id, f.horizon, f.p50, f.forecast_at, f.forecast_for,
+                   q.actual_value AS scored_actual
+            FROM forecasts f LEFT JOIN prediction_quality q ON q.forecast_id = f.forecast_id
+            WHERE f.metric = 'cost' AND f.forecast_for <= ? AND f.forecast_at >= ?
+            ORDER BY f.forecast_for
+            """,
+            (ended_before, covered_from),
+        ).fetchall()
+        if not due:
+            return 0
+        # One read and running totals instead of one query per forecast: with 90 days
+        # of hourly forecasts there are thousands of overlapping periods.
+        costs = conn.execute(
+            """
+            SELECT timestamp, cost_cents FROM task_events
+            WHERE timestamp > ? AND timestamp <= ? AND cost_cents IS NOT NULL
+            ORDER BY timestamp
+            """,
+            (min(f["forecast_at"] for f in due), due[-1]["forecast_for"]),
+        ).fetchall()
+    times = [c["timestamp"] for c in costs]
+    totals = list(accumulate((c["cost_cents"] for c in costs), initial=0.0))
+    samples = []
+    for f in due:
+        hours = HORIZON_HOURS.get(f["horizon"])
+        if hours is None:
+            continue
+        # Rounded, so that the running totals give the same value on every pass.
+        actual = round(totals[bisect_right(times, f["forecast_for"])]
+                       - totals[bisect_right(times, f["forecast_at"])], 4)
+        if f["scored_actual"] is not None and abs(actual - f["scored_actual"]) < MIN_ACTUAL_CENTS / 10:
+            continue
+        forecast = f["p50"] * hours
+        error = abs(forecast - actual) / actual * 100 if actual >= MIN_ACTUAL_CENTS else 0.0
+        samples.append((f["horizon"], forecast, actual, error, now.isoformat(), f["forecast_id"]))
+    if samples:
+        with transaction() as conn:
+            # measured_at stays the time of the first score: a correction must not make
+            # an old forecast count as a recent one.
+            conn.executemany(
+                """
+                INSERT INTO prediction_quality (metric, horizon, forecast_value, actual_value,
+                                                abs_pct_error, measured_at, forecast_id)
+                VALUES ('cost', ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(forecast_id) DO UPDATE SET
+                    actual_value = excluded.actual_value, abs_pct_error = excluded.abs_pct_error
+                """,
+                samples,
+            )
+    return len(samples)
+
+
+def mape_recent(metric: str = "cost", limit: int = 100, horizon: str | None = None) -> dict[str, Any]:
+    """Mean absolute percentage error of the most recently scored forecasts.
+
+    ``zero_actual`` counts the forecasts among them whose period had no cost: a
+    percentage of zero does not exist, so they are not in ``mape_pct`` or ``samples``.
     """
     with closing(connect()) as conn:
         rows = conn.execute(
             """
-            SELECT abs_pct_error FROM prediction_quality
-            WHERE metric = ?
-            ORDER BY measured_at DESC LIMIT ?
+            SELECT abs_pct_error, actual_value FROM prediction_quality
+            WHERE metric = :metric AND (:horizon IS NULL OR horizon = :horizon)
+            ORDER BY measured_at DESC, id DESC LIMIT :limit
             """,
-            (metric, limit),
+            {"metric": metric, "horizon": horizon, "limit": limit},
         ).fetchall()
-    errors = [r["abs_pct_error"] for r in rows]
-    if not errors:
-        return {"metric": metric, "mape_pct": None, "samples": 0, "degraded": False}
-    mape = statistics.fmean(errors)
+    errors = [r["abs_pct_error"] for r in rows if r["actual_value"] >= MIN_ACTUAL_CENTS]
+    mape = statistics.fmean(errors) if errors else None
     return {
         "metric": metric,
-        "mape_pct": round(mape, 2),
+        "horizon": horizon,
+        "mape_pct": None if mape is None else round(mape, 2),
         "samples": len(errors),
-        "degraded": mape > Config.MAPE_DEGRADATION_THRESHOLD_PCT,
+        "zero_actual": len(rows) - len(errors),
+        "degraded": mape is not None and mape > Config.MAPE_DEGRADATION_THRESHOLD_PCT,
         "threshold_pct": Config.MAPE_DEGRADATION_THRESHOLD_PCT,
     }
 

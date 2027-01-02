@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db, ingest, retention
-from app.config import Config
+from app.config import REMOVED_SETTINGS, Config
 from app.main import app
 from conftest import API_HEADERS
 
@@ -65,7 +65,8 @@ def test_it_filters_by_day_and_pages(client, days):
 
 @pytest.mark.parametrize("params", [
     {"metric": "nope"}, {"start": "yesterday"}, {"end": "2026-13-01"}, {"limit": 0}, {"limit": 5001},
-    {"offset": -1}, {"offset": 2**63}])
+    {"offset": -1}, {"offset": 2**63},
+    {"start": "0"}, {"end": "0"}, {"start": "1767225600"}, {"start": "2026-01-01T00:00:00"}, {"start": ""}])
 def test_a_bad_parameter_is_a_422(client, params):
     assert client.get("/api/rollups", params=params).status_code == 422
 
@@ -97,3 +98,21 @@ def test_an_old_price_setting_does_not_stop_the_start(value):
         cwd=REPO, env={**os.environ, **{n: value for n in names}}, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, out.stderr[-500:]
     assert out.stdout.strip() == "[]"
+
+
+def test_an_old_price_setting_is_named_at_start(metrics_env, monkeypatch, capsys):
+    monkeypatch.chdir(metrics_env)
+    monkeypatch.setenv("PRICING_OPUS_INPUT", "123.45")
+    with TestClient(app, headers=API_HEADERS) as c:
+        assert c.get("/health").status_code == 200
+    warnings = [line for line in capsys.readouterr().out.splitlines() if line.startswith("[config]")]
+    assert warnings == ["[config] warning: these settings were removed and have no effect: PRICING_OPUS_INPUT"]
+
+
+def test_without_an_old_setting_nothing_is_said(metrics_env, monkeypatch, capsys):
+    monkeypatch.chdir(metrics_env)
+    for name in REMOVED_SETTINGS:
+        monkeypatch.delenv(name, raising=False)
+    with TestClient(app, headers=API_HEADERS):
+        pass
+    assert "[config]" not in capsys.readouterr().out

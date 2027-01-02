@@ -134,7 +134,7 @@ async function refresh() {
         $('m-cost-sub').textContent = `${o.cost_per_outcome.successful_outcomes} outcomes`;
         const mape = p.mape_quality.mape_pct;
         $('m-mape').textContent = mape != null ? mape + '%' : '—';
-        $('m-mape').className = 'value ' + (mape == null ? '' : mape > 40 ? 'err' : mape > 20 ? 'warn' : 'ok');
+        $('m-mape').className = 'value ' + (mape == null ? '' : mape > p.mape_quality.threshold_pct ? 'err' : mape > p.mape_quality.threshold_pct / 2 ? 'warn' : 'ok');
         $('m-mape-sub').textContent = p.mape_quality.degraded ? 'DEGRADED — predictions unreliable' : `${p.mape_quality.samples} samples`;
 
         // Hourly demand chart

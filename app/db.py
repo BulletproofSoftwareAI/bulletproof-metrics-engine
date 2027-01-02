@@ -70,7 +70,9 @@ CREATE TABLE IF NOT EXISTS forecasts (
 
 CREATE INDEX IF NOT EXISTS idx_forecasts_metric ON forecasts(metric, forecast_for);
 
--- MAPE quality samples: read by /api/predictions/mape, not written yet
+-- Forecast against actual value, one row per stored forecast whose period has ended
+-- (prediction.score_forecasts). abs_pct_error has no meaning when there was no actual
+-- cost; readers leave such a row out of the mean and count it.
 CREATE TABLE IF NOT EXISTS prediction_quality (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     metric TEXT NOT NULL,
@@ -78,7 +80,8 @@ CREATE TABLE IF NOT EXISTS prediction_quality (
     forecast_value REAL NOT NULL,
     actual_value REAL NOT NULL,
     abs_pct_error REAL NOT NULL,
-    measured_at TEXT NOT NULL
+    measured_at TEXT NOT NULL,
+    forecast_id TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_pq_metric ON prediction_quality(metric, measured_at);
@@ -112,6 +115,12 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 def init() -> None:
     with closing(connect()) as conn:
         conn.executescript(SCHEMA)
+        # Databases made by 1.5.0 or earlier have prediction_quality (always empty)
+        # without forecast_id.
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(prediction_quality)")}
+        if "forecast_id" not in columns:
+            conn.execute("ALTER TABLE prediction_quality ADD COLUMN forecast_id TEXT")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_pq_forecast ON prediction_quality(forecast_id)")
         conn.commit()
 
 

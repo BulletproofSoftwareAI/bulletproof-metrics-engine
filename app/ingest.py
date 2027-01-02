@@ -349,7 +349,8 @@ def _row_values(row: dict[str, Any], mapped_type: str) -> tuple[Any, ...]:
         _text(payload.get("session_id")) or correlation_id,
         _text(payload.get("agent_id")),
         mapped_type,
-        row["timestamp"],
+        # UTC, as on the push path: queries compare timestamps as text.
+        parse_timestamp(row["timestamp"]).isoformat(),
         # Out-of-range or non-finite numbers are stored as NULL rather than summed.
         _bounded(row.get("routing_latency_ms"), MAX_COUNT),
         _bounded(payload.get("cost_cents"), MAX_COST_CENTS),
