@@ -71,11 +71,13 @@ def live_router(tmp_path):
     port = _free_port_above_18100()
     events_dir = tmp_path / "router-events"
     events_dir.mkdir()
+    # Since 1.4.0 the router does not start without its event list.
+    shutil.copy(src / "config.example" / "taxonomy.yaml", events_dir)
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("EVENT_", "PRUNE_", "DLQ_", "SQLITE_"))}
     env.update({
         "DLQ_PATH": str(events_dir / "router.sqlite"),
-        "EVENTS_DIR": str(events_dir),          # no YAML: taxonomy fails open, no routes
+        "EVENTS_DIR": str(events_dir),          # only the event list, no routes
         "EVENT_ROUTER_TOKEN": TOKEN,
         "EVENT_ARCHIVE_DIR": str(events_dir / "archives"),
         "PRUNE_INITIAL_DELAY_SECONDS": "3600",  # no background prune during the test
