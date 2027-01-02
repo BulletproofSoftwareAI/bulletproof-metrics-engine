@@ -6,6 +6,18 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 
 ## Unreleased
 
+### Added
+
+- **Cost forecasts say how accurate they were.** Once the period of a stored forecast has ended, it is compared with the actual cost.
+  `/api/predictions/mape`, the dashboard card and the new `accuracy` field of each cost forecast show the mean error; they used to show
+  no value. `/api/predictions/mape` accepts `horizon` and also returns `zero_actual`, the periods without cost. The card can now say
+  DEGRADED: forecasts run high when there are idle hours. At start, an existing database gets one new column, `prediction_quality.forecast_id`.
+- **A removed `PRICING_*` setting that is still set is named in a warning at start.** It still has no effect.
+
+### Changed
+
+- **`start` and `end` of `GET /api/rollups` accept only `YYYY-MM-DD`.** A number such as `0` was read as a Unix timestamp; it is now a 422.
+
 ## 1.5.0 — 2027-01-01 Daily totals can be read
 
 A minor bump: one new read route. Two things that never had an effect are gone. No dependency change.

@@ -29,7 +29,7 @@ environment. Defaults are container-oriented.
 | `BACKFILL_SIGNATURE_MAX_SKEW_SEC` | `300` | Maximum age/future skew of the backfill timestamp header. |
 | `HISTORY_DAYS_FOR_DEMAND_CURVE` | `30` | History window for the hourly/weekly demand curves. Cost forecasts use fixed lookbacks: 24h→7 d, 7d→30 d, 30d→90 d. |
 | `SESSION_TRAJECTORY_MIN_TASKS` | `3` | Minimum completed tasks before a session trajectory is projected. |
-| `MAPE_DEGRADATION_THRESHOLD_PCT` | `40.0` | MAPE above this would flag forecasts as `degraded`. No code records forecast errors yet, so the flag is always `false` (see Known gaps). |
+| `MAPE_DEGRADATION_THRESHOLD_PCT` | `40.0` | A mean forecast error above this flags the forecasts as `degraded`. |
 | `CACHE_PREWARM_HOUR` | `6` | UTC hour the daily pre-warm job computes the targets and logs their count. |
 | `DASHBOARD_REFRESH_SEC` | `30` | Dashboard polling interval (seconds), advertised in `/api/dashboard` and used by the page. |
 
@@ -43,8 +43,7 @@ uses `0.0.0.0:8086` inside the container, so publish it with
 - The schema (see [`app/db.py`](../app/db.py)) is created idempotently on startup.
 - Tables: `task_events`, `metric_rollups`, `forecasts`, `prediction_quality`,
   `digest_reports`, `sync_state`. See
-  [OVERVIEW.md](OVERVIEW.md) for what each holds. `prediction_quality` is
-  reserved and never written. A database made by 1.4.0 or earlier also has an empty
+  [OVERVIEW.md](OVERVIEW.md) for what each holds. A database made by 1.4.0 or earlier also has an empty
   `prewarm_runs` table. Nothing uses it, and the service leaves it alone.
 - Weekly-digest JSON artifacts are written under `<SQLITE_PATH dir>/reports/`.
 
@@ -67,8 +66,10 @@ Three asyncio loops are started in the app lifespan and cancelled on shutdown:
    `retention.purge_old_granular()`: adds the daily `task.dispatch`,
    `task.complete` and cost totals of the events past the cutoff to
    `metric_rollups` (a day purged across several passes accumulates into one
-   row), then deletes granular `task_events` and stored `forecasts` older than
-   `GRANULAR_RETENTION_DAYS`.
+   row), then deletes granular `task_events`, stored `forecasts` and their accuracy
+   samples older than `GRANULAR_RETENTION_DAYS`. Before the purge it calls
+   `prediction.score_forecasts()`, which compares up to 500 ended forecasts with the
+   actual cost.
 3. **prewarm** (`_prewarm_loop`) — computes cache pre-warm targets once daily at
    `CACHE_PREWARM_HOUR` UTC and logs how many there are. Nothing is stored or
    sent; fetch the list from `GET /api/predictions/prewarm`.
@@ -180,14 +181,19 @@ stay responsive during a long sync. A lock serialises the ingest loop and
 | `POST /api/sync` answers 503 | Same causes as the two rows above; the service log has the reason. |
 | Container cannot write DB | `/data` not writable by uid 10001. Fix host volume ownership/permissions (see the 1.1.0 upgrade note in [CHANGELOG](../CHANGELOG.md)). |
 | Cost forecast returns `insufficient_data` | Fewer than 2 hourly cost buckets in the lookback window — needs more `cost_cents`-bearing events. |
+| `[config] warning: these settings were removed` in logs | The environment still sets a `PRICING_*` value. It has no effect; remove it. |
 | Session trajectory `active: false` | Session has fewer than `SESSION_TRAJECTORY_MIN_TASKS` completed tasks. |
 | Router events ignored | Their `category.type` isn't in `EVENT_TYPE_MAP` (see [HOW-TO-USE.md](HOW-TO-USE.md)); this is by design. |
 
 ## Known gaps / notes for operators
 
-- **MAPE monitoring is not implemented.** `/api/predictions/mape` and the
-  dashboard card read `prediction_quality`, which nothing writes, so they always
-  report `mape_pct: null` and `degraded: false`. No accuracy alert is raised.
+- **Forecast accuracy covers stored forecasts only.** A forecast is stored when it is
+  requested (dashboard, API or weekly digest), at most once per horizon and hour. An
+  install where nobody asks for forecasts has no samples. A 30d forecast is only
+  compared when `GRANULAR_RETENTION_DAYS` is at least 31. `degraded` is a flag in the
+  answer and on the dashboard; no alert is sent.
+- **Cost forecasts run high when there are idle hours.** They multiply the median of
+  the hours that had cost by all hours of the horizon. The accuracy value shows it.
 - **Old roll-ups can be too low.** Rows of `metric_rollups` (`GET /api/rollups`)
   written by 1.2.0 and earlier hold only the last hourly slice of each day (fixed in
   1.2.1; existing rows are not recomputed).

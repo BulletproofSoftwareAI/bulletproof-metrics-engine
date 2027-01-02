@@ -23,6 +23,19 @@ def default_sqlite_path(container_dir: Path = CONTAINER_DATA_DIR, cwd: Path | No
     return (cwd or Path.cwd()) / "data" / "metrics.sqlite"
 
 
+# Settings that were removed. One that is still set is named in the log at start
+# (see removed_settings_in_use) and otherwise ignored.
+REMOVED_SETTINGS = tuple(
+    f"PRICING_{model}_{direction}"
+    for model in ("HAIKU", "SONNET", "OPUS") for direction in ("INPUT", "OUTPUT")
+)
+
+
+def removed_settings_in_use() -> list[str]:
+    """Names (never values) of removed settings that the environment still sets."""
+    return [name for name in REMOVED_SETTINGS if name in os.environ]
+
+
 class Config:
     # Storage. An explicit SQLITE_PATH always wins; see default_sqlite_path().
     SQLITE_PATH = Path(os.environ.get("SQLITE_PATH") or default_sqlite_path())

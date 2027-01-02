@@ -4,24 +4,25 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import sqlite3
 import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Annotated, Any, Callable, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError, field_validator
 
 from . import __version__, api_auth, backfill, db, health_v1, ingest, reports, retention
 from .collectors import outcome, prediction
-from .config import Config, ensure_dirs
+from .config import Config, ensure_dirs, removed_settings_in_use
 from .hmac_auth import verify_signed_request
 
 # /api/outcomes/{metric} dispatches only through outcome.METRIC_FUNCTIONS, the
@@ -92,6 +93,10 @@ async def _run_retention_once() -> int:
     return await asyncio.to_thread(retention.purge_old_granular)
 
 
+async def _run_scoring_once() -> int:
+    return await asyncio.to_thread(prediction.score_forecasts)
+
+
 async def _run_prewarm_once() -> dict:
     return await asyncio.to_thread(prediction.cache_prewarm_targets)
 
@@ -132,6 +137,14 @@ async def _retention_loop() -> None:
     while True:
         try:
             await asyncio.sleep(Config.RETENTION_INTERVAL_SEC)
+            # Before the purge, which deletes the events a forecast is compared with.
+            # A failure here must not stop the purge.
+            try:
+                scored = await _run_scoring_once()
+                if scored:
+                    print(f"[accuracy] compared {scored} forecasts with the actual cost")
+            except Exception as exc:  # noqa: BLE001
+                print(f"[accuracy] error: {exc}")
             purged = await _run_retention_once()
             if purged:
                 print(f"[retention] purged {purged} stale events")
@@ -167,6 +180,9 @@ async def _prewarm_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    removed = removed_settings_in_use()
+    if removed:
+        print(f"[config] warning: these settings were removed and have no effect: {', '.join(removed)}")
     ensure_dirs()
     db.init()
     _HEALTH["store_ready"] = True
@@ -317,11 +333,21 @@ def get_one_outcome(metric: str, period: str = Query(default="7d", pattern="^(24
 
 # --- Daily totals of purged events ---
 
+def _day_text(value: Any) -> Any:
+    # pydantic also reads a number as a Unix timestamp, so "0" would be 1970-01-01.
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("must be a day as YYYY-MM-DD")
+    return value
+
+
+Day = Annotated[date, BeforeValidator(_day_text)]
+
+
 @app.get("/api/rollups")
 def daily_rollups(
     metric: Literal["task_dispatches_daily", "task_completes_daily", "task_cost_cents_daily"] | None = None,
-    start: date | None = None,
-    end: date | None = None,
+    start: Day | None = None,
+    end: Day | None = None,
     limit: int = Query(default=1000, ge=1, le=5000),
     offset: int = Query(default=0, ge=0, le=2**31 - 1),
 ) -> dict[str, Any]:
@@ -362,8 +388,10 @@ def prewarm() -> dict[str, Any]:
 
 
 @app.get("/api/predictions/mape")
-def mape(metric: str = "cost") -> dict[str, Any]:
-    return prediction.mape_recent(metric)
+def mape(
+    metric: str = "cost", horizon: str | None = Query(default=None, pattern="^(24h|7d|30d)$"),
+) -> dict[str, Any]:
+    return prediction.mape_recent(metric, horizon=horizon)
 
 
 # --- Reports ---
