@@ -6,6 +6,39 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 
 ## Unreleased
 
+## 1.6.0 - 2027-01-01 Cost forecasts say how accurate they were
+
+A minor bump: a new field in the cost forecasts, one new query parameter and one new database column. No dependency change.
+
+### Upgrade
+
+- **By itself, at the first start:** the database gets the column `prediction_quality.forecast_id`. Nothing is deleted. Forecasts that are
+  already stored are compared with the actual cost at the first hourly pass, so the accuracy card can show numbers after about an hour.
+- **To do, for a Compose install:** run this in the folder of your `compose.yaml` (on macOS, write `shasum -a 256` for `sha256sum`). It
+  replaces `compose.yaml`, so carry over your own changes to that file. The data volume and `.env` stay.
+
+  ```bash
+  base=https://github.com/BulletproofSoftwareAI/bulletproof-metrics-engine/releases/download/v1.6.0
+  curl -fsSLO "$base/bulletproof-metrics-engine-docker-compose.yml"
+  curl -fsSLO "$base/SHA256SUMS"
+  sha256sum -c --ignore-missing SHA256SUMS &&
+    mv bulletproof-metrics-engine-docker-compose.yml compose.yaml &&
+    docker compose up -d
+  ```
+
+- **To do, for an install from source or a self-built image:** `git fetch --tags && git checkout v1.6.0`, then restart the service or build
+  the image again.
+- **The `compose.yaml` in the repository still starts 1.5.0.** The file attached to the release starts 1.6.0.
+- **Check your callers and limits:** `start` and `end` of `GET /api/rollups` must be `YYYY-MM-DD`; remove `PRICING_*` settings that the log
+  names; a container memory limit needs room for the hourly pass (about 375 MB with a million cost events).
+- **To go back to 1.5.0**, start the `compose.yaml` of the 1.6.0 tag, which names the 1.5.0 image. 1.5.0 ignores the new column, and scores
+  that exist stay as they are:
+
+  ```bash
+  curl -fsSLO https://raw.githubusercontent.com/BulletproofSoftwareAI/bulletproof-metrics-engine/v1.6.0/compose.yaml &&
+    docker compose up -d
+  ```
+
 ### Added
 
 - **Cost forecasts say how accurate they were.** Once the period of a stored forecast has ended, it is compared with the actual cost.
@@ -21,11 +54,10 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 - **Events from event-router are stored with their time in UTC**, as pushed events already were. A time with another offset was compared as
   text and could land in the wrong period. Stored events are not changed.
 - **The colour of the accuracy card follows `MAPE_DEGRADATION_THRESHOLD_PCT`** (yellow from half of it) instead of a fixed 40.
-- **`compose.yaml` starts the 1.5.0 image**; in the 1.5.0 tag it still starts 1.4.0, which has no `GET /api/rollups`. An existing
-  Compose install: take the new file and run `docker compose up -d`. The data volume stays.
+- **`compose.yaml` starts the 1.5.0 image**; in the 1.5.0 tag it still starts 1.4.0, which has no `GET /api/rollups`.
 - **Each release attaches a compose file that starts exactly that release**,
   `bulletproof-metrics-engine-docker-compose.yml`, pinned by digest and listed in the checksum file. The `compose.yaml` inside
-  a tag names the release before it. See docs/INSTALL.md. Nothing to do for an existing install.
+  a tag names the release before it. See docs/INSTALL.md.
 
 ## 1.5.0 — 2027-01-01 Daily totals can be read
 

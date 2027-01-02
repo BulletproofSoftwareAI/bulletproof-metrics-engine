@@ -69,7 +69,9 @@ Three asyncio loops are started in the app lifespan and cancelled on shutdown:
    row), then deletes granular `task_events`, stored `forecasts` and their accuracy
    samples older than `GRANULAR_RETENTION_DAYS`. Before the purge it calls
    `prediction.score_forecasts()`, which compares the ended forecasts with the
-   actual cost and corrects earlier scores.
+   actual cost and corrects earlier scores. This reads all stored cost events of those
+   periods into memory: with a million of them the pass used up to about 375 MB, so a
+   container memory limit should leave room for that.
 3. **prewarm** (`_prewarm_loop`) — computes cache pre-warm targets once daily at
    `CACHE_PREWARM_HOUR` UTC and logs how many there are. Nothing is stored or
    sent; fetch the list from `GET /api/predictions/prewarm`.

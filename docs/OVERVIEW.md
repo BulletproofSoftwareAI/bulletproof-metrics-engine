@@ -136,7 +136,7 @@ app/
   retention.py       90-day granular purge + roll-up
   templates/
     dashboard.html   HTML dashboard (Chart.js)
-tests/               pytest suite (conftest.py + 14 test modules; the live
+tests/               pytest suite (conftest.py + 18 test modules; the live
                      router tests need an event-router checkout, see INSTALL.md)
 Dockerfile           python:3.12-slim, runs as non-root appuser
 compose.yaml         standalone install: one container, push ingest, port 8086
