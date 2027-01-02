@@ -14,16 +14,17 @@ from __future__ import annotations
 
 import statistics
 import uuid
+from bisect import bisect_right
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from itertools import accumulate
 from typing import Any
 
 from ..config import Config
 from ..db import connect, transaction
 
 HORIZON_HOURS = {"24h": 24, "7d": 24 * 7, "30d": 24 * 30}
-SCORE_DELAY_HOURS = 1     # wait for late events before scoring a forecast
-SCORE_BATCH = 500         # forecasts scored per pass
+SCORE_DELAY_HOURS = 1     # wait for late events before the first score of a forecast
 MIN_ACTUAL_CENTS = 0.01   # below this a period counts as having no cost
 
 
@@ -228,10 +229,12 @@ def cache_prewarm_targets() -> dict[str, Any]:
 def score_forecasts() -> int:
     """Compare stored cost forecasts whose period has ended with the cost recorded in it.
 
-    Each forecast is scored once, SCORE_DELAY_HOURS after its period ended, so late
-    events are counted. The forecast value is the p50 (stored per hour) times the
-    hours of the horizon. A forecast whose period is no longer fully covered by the
-    granular events is not scored. Returns the number of forecasts scored.
+    A forecast is first scored SCORE_DELAY_HOURS after its period ended. Every later
+    pass computes the actual cost again and corrects the forecast's one sample, so
+    events that arrive late and costs filled in by the backfill count. Once the
+    granular events no longer cover the whole period, the last score stays. The
+    forecast value is the p50 (stored per hour) times the hours of the horizon.
+    Returns the number of samples added or changed.
     """
     now = _now()
     ended_before = (now - timedelta(hours=SCORE_DELAY_HOURS)).isoformat()
@@ -239,34 +242,52 @@ def score_forecasts() -> int:
     with closing(connect()) as conn:
         due = conn.execute(
             """
-            SELECT f.forecast_id, f.horizon, f.p50, f.forecast_at, f.forecast_for
-            FROM forecasts f
+            SELECT f.forecast_id, f.horizon, f.p50, f.forecast_at, f.forecast_for,
+                   q.actual_value AS scored_actual
+            FROM forecasts f LEFT JOIN prediction_quality q ON q.forecast_id = f.forecast_id
             WHERE f.metric = 'cost' AND f.forecast_for <= ? AND f.forecast_at >= ?
-              AND NOT EXISTS (SELECT 1 FROM prediction_quality q WHERE q.forecast_id = f.forecast_id)
-            ORDER BY f.forecast_for LIMIT ?
+            ORDER BY f.forecast_for
             """,
-            (ended_before, covered_from, SCORE_BATCH),
+            (ended_before, covered_from),
         ).fetchall()
-        samples = []
-        for f in due:
-            hours = HORIZON_HOURS.get(f["horizon"])
-            if hours is None:
-                continue
-            actual = conn.execute(
-                "SELECT COALESCE(SUM(cost_cents), 0) FROM task_events WHERE timestamp > ? AND timestamp <= ?",
-                (f["forecast_at"], f["forecast_for"]),
-            ).fetchone()[0]
-            forecast = f["p50"] * hours
-            error = abs(forecast - actual) / actual * 100 if actual >= MIN_ACTUAL_CENTS else 0.0
-            samples.append((f["horizon"], forecast, actual, error, now.isoformat(), f["forecast_id"]))
+        if not due:
+            return 0
+        # One read and running totals instead of one query per forecast: with 90 days
+        # of hourly forecasts there are thousands of overlapping periods.
+        costs = conn.execute(
+            """
+            SELECT timestamp, cost_cents FROM task_events
+            WHERE timestamp > ? AND timestamp <= ? AND cost_cents IS NOT NULL
+            ORDER BY timestamp
+            """,
+            (min(f["forecast_at"] for f in due), due[-1]["forecast_for"]),
+        ).fetchall()
+    times = [c["timestamp"] for c in costs]
+    totals = list(accumulate((c["cost_cents"] for c in costs), initial=0.0))
+    samples = []
+    for f in due:
+        hours = HORIZON_HOURS.get(f["horizon"])
+        if hours is None:
+            continue
+        # Rounded, so that the running totals give the same value on every pass.
+        actual = round(totals[bisect_right(times, f["forecast_for"])]
+                       - totals[bisect_right(times, f["forecast_at"])], 4)
+        if f["scored_actual"] is not None and abs(actual - f["scored_actual"]) < MIN_ACTUAL_CENTS / 10:
+            continue
+        forecast = f["p50"] * hours
+        error = abs(forecast - actual) / actual * 100 if actual >= MIN_ACTUAL_CENTS else 0.0
+        samples.append((f["horizon"], forecast, actual, error, now.isoformat(), f["forecast_id"]))
     if samples:
         with transaction() as conn:
+            # measured_at stays the time of the first score: a correction must not make
+            # an old forecast count as a recent one.
             conn.executemany(
                 """
                 INSERT INTO prediction_quality (metric, horizon, forecast_value, actual_value,
                                                 abs_pct_error, measured_at, forecast_id)
                 VALUES ('cost', ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(forecast_id) DO NOTHING
+                ON CONFLICT(forecast_id) DO UPDATE SET
+                    actual_value = excluded.actual_value, abs_pct_error = excluded.abs_pct_error
                 """,
                 samples,
             )

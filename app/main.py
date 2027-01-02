@@ -142,7 +142,7 @@ async def _retention_loop() -> None:
             try:
                 scored = await _run_scoring_once()
                 if scored:
-                    print(f"[accuracy] compared {scored} forecasts with the actual cost")
+                    print(f"[accuracy] {scored} forecast scores added or changed")
             except Exception as exc:  # noqa: BLE001
                 print(f"[accuracy] error: {exc}")
             purged = await _run_retention_once()

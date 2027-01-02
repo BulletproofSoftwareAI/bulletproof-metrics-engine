@@ -105,8 +105,8 @@ machine learning:
 - **Cache pre-warm targets** — the highest-frequency `agent_id`s over the last
   7 days, computed on request (`/api/predictions/prewarm`); a daily job at
   `CACHE_PREWARM_HOUR` computes them and logs how many. Nothing is stored or sent.
-- **Forecast accuracy** — each ended cost forecast is compared once with the actual
-  cost; `/api/predictions/mape` and every cost forecast report the mean error.
+- **Forecast accuracy** — each ended cost forecast is compared with the actual
+  cost, again on each retention pass while its events are stored; `/api/predictions/mape` and every cost forecast report the mean error.
 
 ## What this repo is **not**
 

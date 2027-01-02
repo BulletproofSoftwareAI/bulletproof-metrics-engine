@@ -1,4 +1,4 @@
-"""Ended cost forecasts are compared, once, with the cost that was recorded."""
+"""Ended cost forecasts are compared with the cost that was recorded, one sample each."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, ingest, retention
+from app import backfill, db, ingest, retention
 from app import main as app_main
 from app.collectors import prediction
 from app.config import Config
@@ -46,7 +46,7 @@ def forecast(metrics_env, monkeypatch):
     return made
 
 
-def test_an_ended_forecast_is_scored_once(forecast, monkeypatch):
+def test_an_ended_forecast_has_one_unchanged_sample(forecast, monkeypatch):
     _cost("in-1", NOW + timedelta(hours=1), 30.0)
     _cost("in-2", NOW + timedelta(hours=24), 10.0)
     _cost("after", NOW + timedelta(hours=24, minutes=1), 500.0)
@@ -57,6 +57,66 @@ def test_an_ended_forecast_is_scored_once(forecast, monkeypatch):
     assert prediction.score_forecasts() == 1
     assert prediction.score_forecasts() == 0
     assert _samples() == [("24h", 48.0, 40.0, pytest.approx(20.0))]
+
+
+def _all_columns() -> list[tuple]:
+    with closing(sqlite3.connect(Config.SQLITE_PATH)) as conn:
+        return conn.execute("SELECT * FROM prediction_quality").fetchall()
+
+
+def test_an_event_that_arrives_late_changes_the_score(forecast, monkeypatch):
+    _at(monkeypatch, NOW + timedelta(hours=26))
+    prediction.score_forecasts()
+    first = _all_columns()
+    assert _samples() == [("24h", 48.0, 0.0, 0.0)]
+    _cost("late", NOW + timedelta(hours=3), 40.0)
+    _at(monkeypatch, NOW + timedelta(hours=50))
+    assert prediction.score_forecasts() == 1
+    assert _samples() == [("24h", 48.0, 40.0, pytest.approx(20.0))]
+    assert _all_columns()[0][6:] == first[0][6:], "same forecast, still measured when it was first scored"
+    assert prediction.score_forecasts() == 0
+
+
+def test_a_cost_that_is_filled_in_later_changes_the_score(forecast, monkeypatch):
+    when = NOW + timedelta(hours=3)
+    ingest.ingest_external_task_event(
+        event_id="done", correlation_id="run", session_id="run", agent_id="builder", tier="STANDARD",
+        event_type="task.complete", timestamp=when.isoformat())
+    _at(monkeypatch, NOW + timedelta(hours=26))
+    prediction.score_forecasts()
+    backfill.apply_cost_candidates(backfill.BackfillRequest.model_validate({
+        "window": {"start": when - timedelta(minutes=5), "end": when + timedelta(minutes=5)},
+        "candidates": [{"cost_event_id": 1, "session_id": "run", "created_at": when, "cost_cents": 96.0,
+                        "input_tokens": 1, "output_tokens": 1}]}))
+    assert prediction.score_forecasts() == 1
+    assert _samples() == [("24h", 48.0, 96.0, pytest.approx(50.0))]
+
+
+def test_a_partly_purged_period_keeps_its_last_score(forecast, monkeypatch):
+    _cost("early", NOW + timedelta(hours=1), 24.0)
+    _cost("end", NOW + timedelta(hours=23), 24.0)
+    _at(monkeypatch, NOW + timedelta(hours=26))
+    prediction.score_forecasts()
+    before = _all_columns()
+    with closing(sqlite3.connect(Config.SQLITE_PATH)) as conn:
+        conn.execute("DELETE FROM task_events WHERE event_id = 'early'")
+        conn.commit()
+    _at(monkeypatch, NOW + timedelta(days=Config.GRANULAR_RETENTION_DAYS, hours=2))
+    assert prediction.score_forecasts() == 0
+    assert _all_columns() == before and before[0][4] == 48.0
+
+
+def test_a_router_time_with_an_offset_is_stored_in_utc(router_stub):
+    row = router_stub.add("cost", "recorded", payload={"cost_cents": 1.0})
+    row["timestamp"] = "2026-11-21T17:00:00+05:30"
+    assert ingest.sync_from_router() == 1
+    assert db.recent_cost_events()[0]["timestamp"] == "2026-11-21T11:30:00+00:00"
+
+
+def test_the_card_uses_the_configured_threshold():
+    html = (app_main.TEMPLATES_DIR / "dashboard.html").read_text(encoding="utf-8")
+    line = next(x for x in html.splitlines() if "$('m-mape').className" in x)
+    assert "threshold_pct" in line and "40" not in line
 
 
 def test_the_forecast_and_the_route_say_how_accurate_it_was(forecast, metrics_env, monkeypatch):

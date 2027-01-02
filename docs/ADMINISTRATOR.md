@@ -68,8 +68,8 @@ Three asyncio loops are started in the app lifespan and cancelled on shutdown:
    `metric_rollups` (a day purged across several passes accumulates into one
    row), then deletes granular `task_events`, stored `forecasts` and their accuracy
    samples older than `GRANULAR_RETENTION_DAYS`. Before the purge it calls
-   `prediction.score_forecasts()`, which compares up to 500 ended forecasts with the
-   actual cost.
+   `prediction.score_forecasts()`, which compares the ended forecasts with the
+   actual cost and corrects earlier scores.
 3. **prewarm** (`_prewarm_loop`) — computes cache pre-warm targets once daily at
    `CACHE_PREWARM_HOUR` UTC and logs how many there are. Nothing is stored or
    sent; fetch the list from `GET /api/predictions/prewarm`.
@@ -189,11 +189,21 @@ stay responsive during a long sync. A lock serialises the ingest loop and
 
 - **Forecast accuracy covers stored forecasts only.** A forecast is stored when it is
   requested (dashboard, API or weekly digest), at most once per horizon and hour. An
-  install where nobody asks for forecasts has no samples. A 30d forecast is only
-  compared when `GRANULAR_RETENTION_DAYS` is at least 31. `degraded` is a flag in the
+  install where nobody asks for forecasts has no samples. A forecast
+  is scored only while granular events cover its whole period, so the retention must be
+  longer than the horizon plus the delay of one hour and the wait for the next retention
+  pass: with `GRANULAR_RETENTION_DAYS=1` there is no score for 24h, with `7` none for
+  7d, with `30` none for 30d. If the service is down for longer than that margin, the
+  scores of that time are lost. `degraded` is a flag in the
   answer and on the dashboard; no alert is sent.
+- **A forecast score can change.** Every retention pass computes it again from the events
+  that are stored by then, so late events and backfilled costs count. When the start of
+  the period leaves the retention time, the last score stays.
 - **Cost forecasts run high when there are idle hours.** They multiply the median of
   the hours that had cost by all hours of the horizon. The accuracy value shows it.
+- **Router events of older versions keep their time offset.** Up to 1.5.0 a router
+  timestamp that was not in UTC was stored as received, and is compared as text. New
+  events are stored in UTC.
 - **Old roll-ups can be too low.** Rows of `metric_rollups` (`GET /api/rollups`)
   written by 1.2.0 and earlier hold only the last hourly slice of each day (fixed in
   1.2.1; existing rows are not recomputed).

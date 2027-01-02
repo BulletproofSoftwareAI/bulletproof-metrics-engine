@@ -183,7 +183,10 @@ frequent first, plus the scheduled UTC hour.
 ended, the next retention pass compares its p50 with the cost recorded in that period.
 The result is the mean absolute percentage error of the last 100 comparisons, for all
 horizons together or for one `horizon`. Each cost forecast carries the value of its own
-horizon as `accuracy`.
+horizon as `accuracy`. A score can change until its period leaves the retention time
+(`GRANULAR_RETENTION_DAYS`): each pass computes it again, so late events and backfilled
+costs count. A period with a very small cost can have a very large percentage and
+dominate the mean.
 
 ```json
 {"metric": "cost", "horizon": "24h", "mape_pct": 31.5, "samples": 42, "zero_actual": 3, "degraded": false, "threshold_pct": 40.0}

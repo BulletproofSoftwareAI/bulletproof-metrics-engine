@@ -76,7 +76,7 @@ def purge_old_granular() -> int:
         cur = conn.execute("DELETE FROM task_events WHERE timestamp < ?", (cutoff,))
         purged = cur.rowcount or 0
         # Stored forecasts and their accuracy samples are kept for the same window.
-        # A forecast is older than its sample, so it goes first and is never scored again.
+        # A forecast is older than its sample, so it goes first and its last score stays.
         conn.execute("DELETE FROM forecasts WHERE forecast_at < ?", (cutoff,))
         conn.execute("DELETE FROM prediction_quality WHERE measured_at < ?", (cutoff,))
         return purged

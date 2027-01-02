@@ -10,13 +10,17 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 
 - **Cost forecasts say how accurate they were.** Once the period of a stored forecast has ended, it is compared with the actual cost.
   `/api/predictions/mape`, the dashboard card and the new `accuracy` field of each cost forecast show the mean error; they used to show
-  no value. `/api/predictions/mape` accepts `horizon` and also returns `zero_actual`, the periods without cost. The card can now say
+  no value. `/api/predictions/mape` accepts `horizon` and also returns `zero_actual`, the periods without cost. A score can change
+  until its period leaves the retention time, because late events and backfilled costs count. The card can now say
   DEGRADED: forecasts run high when there are idle hours. At start, an existing database gets one new column, `prediction_quality.forecast_id`.
 - **A removed `PRICING_*` setting that is still set is named in a warning at start.** It still has no effect.
 
 ### Changed
 
 - **`start` and `end` of `GET /api/rollups` accept only `YYYY-MM-DD`.** A number such as `0` was read as a Unix timestamp; it is now a 422.
+- **Events from event-router are stored with their time in UTC**, as pushed events already were. A time with another offset was compared as
+  text and could land in the wrong period. Stored events are not changed.
+- **The colour of the accuracy card follows `MAPE_DEGRADATION_THRESHOLD_PCT`** (yellow from half of it) instead of a fixed 40.
 
 ## 1.5.0 — 2027-01-01 Daily totals can be read
 
