@@ -6,6 +6,10 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 
 ## Unreleased
 
+## 1.5.0 — 2027-01-01 Daily totals can be read
+
+A minor bump: one new read route. Two things that never had an effect are gone. No dependency change.
+
 ### Added
 
 - **`GET /api/rollups` reads the daily totals** that are kept after the granular events were deleted: dispatches, completions and cost per
