@@ -6,6 +6,17 @@ All notable changes to bulletproof-metrics-engine. Versions follow
 
 ## Unreleased
 
+### Added
+
+- **`GET /api/rollups` reads the daily totals** that are kept after the granular events were deleted: dispatches, completions and cost per
+  day, agent and tier. It filters by `metric`, `start` and `end`, and needs the API token like every other metrics route.
+
+### Removed
+
+- **The `PRICING_*` settings.** They were read but had no effect: every metric uses the `cost_cents` of the event. One that is still in your
+  environment is ignored; remove it when convenient.
+- **The `prewarm_runs` table, in new databases.** Nothing ever wrote or read it. An existing database keeps its table.
+
 ### Changed
 
 - **New briefing and slide deck.** They describe 1.4.0 (before: 1.3.0). The video is still the one for 1.3.0.

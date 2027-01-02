@@ -17,8 +17,8 @@ scaling. It's a small FastAPI service with a dashboard.
 - **Metrics** — computes outcome metrics (completion rate, time to resolution,
   rework, cost per outcome, …) from the granular events on each request.
 - **Retain** — keeps granular events for `GRANULAR_RETENTION_DAYS`; before purging,
-  it adds daily dispatch/complete/cost totals to `metric_rollups` (stored, not yet
-  served by any API).
+  it adds daily dispatch/complete/cost totals to `metric_rollups`, served by
+  `GET /api/rollups`.
 - **Forecast** — builds hourly/weekly demand curves and 24h/7d/30d cost forecasts.
 - **Serve** — a `/health` endpoint, JSON metrics APIs, and an HTML dashboard.
 - **Backfill** — optional HMAC-signed `POST /api/backfill/costs` that fills missing
@@ -156,18 +156,11 @@ Upgrading from 1.1.x: `EVENT_ROUTER_DB` is gone — see the
 | `CACHE_PREWARM_HOUR` | `6` | UTC hour at which the daily pre-warm job computes the targets and logs their count |
 | `DASHBOARD_REFRESH_SEC` | `30` | Dashboard polling interval, advertised by `GET /api/dashboard` |
 
-Model-pricing constants (`PRICING_*`) are read from the environment but not yet
-applied: metrics use the `cost_cents` carried on each event (see
-[ADMINISTRATOR known gaps](docs/ADMINISTRATOR.md)).
-
 ## Not implemented
 
 - **Forecast-accuracy (MAPE) monitoring.** `/api/predictions/mape` and the dashboard
   card read the `prediction_quality` table, but nothing writes it, so they always
   report no samples (`mape_pct: null`, `degraded: false`). No degradation alert fires.
-- **Stored pre-warm runs.** Pre-warm targets are computed on request and logged daily;
-  the `prewarm_runs` table exists in the schema but is never written.
-- **Roll-up API.** `metric_rollups` is written at purge time but no endpoint reads it.
 
 ## Place in the Bulletproof suite
 

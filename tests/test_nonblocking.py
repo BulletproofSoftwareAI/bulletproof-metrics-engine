@@ -172,11 +172,12 @@ CONVERTED_HANDLERS = [
     "list_reports",
     "dashboard_data",
     "cost_events",
+    "daily_rollups",
 ]
 
 
 def test_nb06_sync_db_handlers_are_plain_functions():
-    assert len(CONVERTED_HANDLERS) == 15
+    assert len(CONVERTED_HANDLERS) == 16
     for name in CONVERTED_HANDLERS:
         fn = getattr(app_main, name)
         assert inspect.iscoroutinefunction(fn) is False, f"{name} is still async"

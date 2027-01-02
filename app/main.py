@@ -8,9 +8,9 @@ import sqlite3
 import threading
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -313,6 +313,20 @@ def get_one_outcome(metric: str, period: str = Query(default="7d", pattern="^(24
     if fn is None:
         raise HTTPException(404, f"unknown metric: {metric}")
     return fn(period)
+
+
+# --- Daily totals of purged events ---
+
+@app.get("/api/rollups")
+def daily_rollups(
+    metric: Literal["task_dispatches_daily", "task_completes_daily", "task_cost_cents_daily"] | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    limit: int = Query(default=1000, ge=1, le=5000),
+    offset: int = Query(default=0, ge=0, le=2**31 - 1),
+) -> dict[str, Any]:
+    """Daily totals kept after the granular events were purged, newest day first."""
+    return {"rollups": db.daily_rollups(metric, start and start.isoformat(), end and end.isoformat(), limit, offset)}
 
 
 # --- Predictions ---

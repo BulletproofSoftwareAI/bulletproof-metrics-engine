@@ -64,15 +64,6 @@ class Config:
     MAPE_DEGRADATION_THRESHOLD_PCT = float(os.environ.get("MAPE_DEGRADATION_THRESHOLD_PCT", "40.0"))
     CACHE_PREWARM_HOUR = int(os.environ.get("CACHE_PREWARM_HOUR", "6"))
 
-    # Cost model (cents per 1M tokens) — mirror agent-economics defaults.
-    # Read but not applied yet: metrics use the cost_cents carried on each event.
-    COST_HAIKU_INPUT_C = int(os.environ.get("PRICING_HAIKU_INPUT", "80"))
-    COST_HAIKU_OUTPUT_C = int(os.environ.get("PRICING_HAIKU_OUTPUT", "400"))
-    COST_SONNET_INPUT_C = int(os.environ.get("PRICING_SONNET_INPUT", "300"))
-    COST_SONNET_OUTPUT_C = int(os.environ.get("PRICING_SONNET_OUTPUT", "1500"))
-    COST_OPUS_INPUT_C = int(os.environ.get("PRICING_OPUS_INPUT", "1500"))
-    COST_OPUS_OUTPUT_C = int(os.environ.get("PRICING_OPUS_OUTPUT", "7500"))
-
     # Dashboard polling interval, advertised by GET /api/dashboard
     DASHBOARD_REFRESH_SEC = int(os.environ.get("DASHBOARD_REFRESH_SEC", "30"))
 

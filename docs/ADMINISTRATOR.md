@@ -32,13 +32,6 @@ environment. Defaults are container-oriented.
 | `MAPE_DEGRADATION_THRESHOLD_PCT` | `40.0` | MAPE above this would flag forecasts as `degraded`. No code records forecast errors yet, so the flag is always `false` (see Known gaps). |
 | `CACHE_PREWARM_HOUR` | `6` | UTC hour the daily pre-warm job computes the targets and logs their count. |
 | `DASHBOARD_REFRESH_SEC` | `30` | Dashboard polling interval (seconds), advertised in `/api/dashboard` and used by the page. |
-| `PRICING_HAIKU_INPUT` / `PRICING_HAIKU_OUTPUT` | `80` / `400` | Haiku cost, cents per 1M tokens. |
-| `PRICING_SONNET_INPUT` / `PRICING_SONNET_OUTPUT` | `300` / `1500` | Sonnet cost, cents per 1M tokens. |
-| `PRICING_OPUS_INPUT` / `PRICING_OPUS_OUTPUT` | `1500` / `7500` | Opus cost, cents per 1M tokens. |
-
-> The `PRICING_*` constants mirror agent-economics defaults and are exposed for
-> parity/override. The current metric code aggregates the `cost_cents` carried on
-> each event; the pricing constants are configuration surface for cost modelling.
 
 Bind host and port are uvicorn command-line flags (`--host`, `--port`; the image
 uses `0.0.0.0:8086` inside the container, so publish it with
@@ -48,10 +41,11 @@ uses `0.0.0.0:8086` inside the container, so publish it with
 
 - A single SQLite database at `SQLITE_PATH`, opened in **WAL** journal mode.
 - The schema (see [`app/db.py`](../app/db.py)) is created idempotently on startup.
-- Tables: `task_events`, `metric_rollups`, `forecasts`, `prewarm_runs`,
-  `prediction_quality`, `digest_reports`, `sync_state`. See
-  [OVERVIEW.md](OVERVIEW.md) for what each holds. `prewarm_runs` and
-  `prediction_quality` are reserved and never written.
+- Tables: `task_events`, `metric_rollups`, `forecasts`, `prediction_quality`,
+  `digest_reports`, `sync_state`. See
+  [OVERVIEW.md](OVERVIEW.md) for what each holds. `prediction_quality` is
+  reserved and never written. A database made by 1.4.0 or earlier also has an empty
+  `prewarm_runs` table. Nothing uses it, and the service leaves it alone.
 - Weekly-digest JSON artifacts are written under `<SQLITE_PATH dir>/reports/`.
 
 **Backups:** stop the service (or snapshot at a quiet moment) and copy
@@ -191,16 +185,12 @@ stay responsive during a long sync. A lock serialises the ingest loop and
 
 ## Known gaps / notes for operators
 
-- **Pricing constants are configuration, not yet applied in cost math.** Metrics
-  aggregate the `cost_cents` supplied on each event; the `PRICING_*` constants are
-  present as override surface but the collectors do not currently recompute cost
-  from token counts. Flagged here rather than silently "fixed".
 - **MAPE monitoring is not implemented.** `/api/predictions/mape` and the
   dashboard card read `prediction_quality`, which nothing writes, so they always
   report `mape_pct: null` and `degraded: false`. No accuracy alert is raised.
-- **`metric_rollups` is write-only.** It is filled at purge time; no endpoint
-  serves it. Rows written by 1.2.0 and earlier hold only the last hourly slice of
-  each day (fixed in 1.2.1; existing rows are not recomputed).
+- **Old roll-ups can be too low.** Rows of `metric_rollups` (`GET /api/rollups`)
+  written by 1.2.0 and earlier hold only the last hourly slice of each day (fixed in
+  1.2.1; existing rows are not recomputed).
 - **`p95` on tiny samples.** Percentile helpers index into sorted lists; with only
   one or two samples they degrade gracefully to the min/single value. Treat p95 as
   meaningful only once sample counts are non-trivial.
